@@ -70,7 +70,9 @@ import {
   generateSceneImage,
   generateSessionSummary,
   runContinuityAudit,
+  SceneSyncResult,
   streamChatReply,
+  syncSceneState,
   extractMemoriesAndConflicts,
 } from '../lib/geminiClient';
 import { makeId } from '../lib/firestoreService';
@@ -107,6 +109,7 @@ interface ChatViewProps {
   onDeleteMessage: (msgId: string) => Promise<void>;
   onSaveMemory: (mem: Memory, isNew: boolean) => Promise<void>;
   onSaveEvent: (evt: CampaignEvent, isNew: boolean) => Promise<void>;
+  onSaveCampaign?: (camp: Campaign, isNew: boolean) => Promise<void>;
   onSaveThemePreset: (name: string, config: ChatThemeConfig) => Promise<void>;
   onRecordAudit: (action: string, model: string, summary: string, estimatedTokens: number) => Promise<void>;
   onNotify?: (type: 'success' | 'info' | 'warning' | 'error', message: string) => void;
@@ -150,6 +153,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onDeleteMessage,
   onSaveMemory,
   onSaveEvent,
+  onSaveCampaign,
   onSaveThemePreset,
   onRecordAudit,
   onNotify,
@@ -201,6 +205,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [auditResult, setAuditResult] = useState<ContinuityAuditResult | null>(null);
   const [extractingMem, setExtractingMem] = useState(false);
   const [extractedMem, setExtractedMem] = useState<ExtractedMemoriesResult | null>(null);
+  const [syncingScene, setSyncingScene] = useState(false);
+  const [lastSyncReport, setLastSyncReport] = useState<{
+    location?: string;
+    dateTime?: string;
+    summary: string;
+    savedMemories: number;
+    conflicts: SceneSyncResult['conflicts'];
+  } | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('md');
   const [memoryFilterTerm, setMemoryFilterTerm] = useState('');
@@ -710,6 +722,134 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setChatError(err instanceof Error ? err.message : String(err));
     } finally {
       setExtractingMem(false);
+    }
+  };
+
+  const handleSyncScene = async () => {
+    if (!activeConversation || syncingScene) return;
+    if (visibleBranchMessages.length === 0) {
+      onNotify?.('info', 'Envie ou gere ao menos uma mensagem antes de atualizar a cena.');
+      return;
+    }
+    setSyncingScene(true);
+    setChatError(null);
+    try {
+      const existingMemSummary = memories
+        .slice(0, 20)
+        .map((m) => `- ${m.title}: ${m.content}`)
+        .join('\n');
+      const stateBlock = linkedCampaign
+        ? `CAMPANHA: ${linkedCampaign.name}\nLOCAL ATUAL: ${linkedCampaign.currentState.currentLocation}\nDATA FICCIONAL: ${linkedCampaign.currentState.fictionalDate}\nHORA FICCIONAL: ${linkedCampaign.currentState.fictionalTime}\nPENDÊNCIAS: ${(linkedCampaign.currentState.pendingThreads ?? []).join('; ')}\nMISTÉRIOS: ${(linkedCampaign.currentState.openMysteries ?? []).join('; ')}`
+        : 'CAMPANHA: Avulsa (sem campanha vinculada)';
+      const transcript = visibleBranchMessages
+        .slice(-14)
+        .map((m) => `[${m.speakerName}]: ${m.content}`)
+        .join('\n');
+
+      const { result, model } = await syncSceneState({
+        context: `${stateBlock}\n\nMEMÓRIAS JÁ SALVAS:\n${existingMemSummary || '(nenhuma)'}`,
+        prompt: `Analise a cena abaixo e atualize local, data/hora ficcional, resumo do último acontecimento e novas memórias canônicas:\n\n${transcript}`,
+      });
+
+      const nextLocation =
+        result.currentLocation?.trim() || linkedCampaign?.currentState.currentLocation || '';
+      const nextDate =
+        result.fictionalDate?.trim() || linkedCampaign?.currentState.fictionalDate || '';
+      const nextTime =
+        result.fictionalTime?.trim() || linkedCampaign?.currentState.fictionalTime || '';
+
+      if (linkedCampaign && onSaveCampaign) {
+        const mergeUnique = (base: string[], extra?: string[]) => {
+          const seen = new Set(base.map((x) => x.trim().toLowerCase()));
+          const out = [...base];
+          for (const item of extra ?? []) {
+            const clean = item.trim();
+            if (clean && !seen.has(clean.toLowerCase())) {
+              seen.add(clean.toLowerCase());
+              out.push(clean);
+            }
+          }
+          return out.slice(0, 25);
+        };
+
+        await onSaveCampaign(
+          {
+            ...linkedCampaign,
+            currentState: {
+              ...linkedCampaign.currentState,
+              currentLocation: nextLocation || linkedCampaign.currentState.currentLocation,
+              fictionalDate: nextDate || linkedCampaign.currentState.fictionalDate,
+              fictionalTime: nextTime || linkedCampaign.currentState.fictionalTime,
+              elapsedTime: result.elapsedTime?.trim() || linkedCampaign.currentState.elapsedTime,
+              lastEventSummary:
+                result.lastEventSummary?.trim() || linkedCampaign.currentState.lastEventSummary,
+              openMysteries: mergeUnique(
+                linkedCampaign.currentState.openMysteries ?? [],
+                result.openMysteries
+              ),
+              pendingThreads: mergeUnique(
+                linkedCampaign.currentState.pendingThreads ?? [],
+                result.pendingThreads
+              ),
+            },
+          },
+          false
+        );
+      }
+
+      let savedCount = 0;
+      for (const pm of (result.newMemories ?? []).slice(0, 4)) {
+        if (!pm.title?.trim() || !pm.content?.trim()) continue;
+        const alreadyExists = memories.some(
+          (m) => m.title.trim().toLowerCase() === pm.title.trim().toLowerCase()
+        );
+        if (alreadyExists) continue;
+        await onSaveMemory(
+          {
+            id: makeId('mem'),
+            ownerId: uid,
+            universeId: universe.id,
+            memoryType: (pm.memoryType as Memory['memoryType']) || 'campaign',
+            title: pm.title.trim(),
+            content: pm.content.trim(),
+            fictionalDate: pm.fictionalDate || nextDate || undefined,
+            locationName: pm.locationName || nextLocation || undefined,
+            consequences: pm.consequences || undefined,
+            status: 'approved',
+            pinned: false,
+            locked: false,
+            previousVersions: [],
+          },
+          true
+        );
+        savedCount++;
+      }
+
+      await onRecordAudit(
+        'Atualizar Cena',
+        model,
+        `Local: ${nextLocation || 'N/A'} · ${savedCount} nova(s) memória(s)`,
+        Math.ceil(transcript.length / 4)
+      );
+
+      setLastSyncReport({
+        location: nextLocation || undefined,
+        dateTime: [nextDate, nextTime].filter(Boolean).join(' · ') || undefined,
+        summary: result.lastEventSummary || '',
+        savedMemories: savedCount,
+        conflicts: result.conflicts ?? [],
+      });
+      setSideInspector(linkedCampaign ? 'campaign' : 'memories');
+      onNotify?.(
+        'success',
+        linkedCampaign
+          ? `Cena atualizada! Local: ${nextLocation || 'mantido'} · ${savedCount} memória(s) salva(s).`
+          : `Memórias atualizadas! ${savedCount} memória(s) salva(s).`
+      );
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSyncingScene(false);
     }
   };
 
@@ -1533,14 +1673,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {sideInspector === 'memories' && (
                 <div className="space-y-4">
-                  <button
-                    type="button"
-                    disabled={extractingMem}
-                    onClick={handleExtractMemories}
-                    className="w-full min-h-[42px] rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-medium cursor-pointer"
-                  >
-                    {extractingMem ? 'Analisando cena...' : 'Propor Memórias da Cena Atual'}
-                  </button>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      disabled={syncingScene}
+                      onClick={handleSyncScene}
+                      className="w-full min-h-[42px] rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${syncingScene ? 'animate-spin' : ''}`} />
+                      <span>
+                        {syncingScene ? 'Atualizando cena...' : 'Atualizar Memórias e Local (1 clique)'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={extractingMem}
+                      onClick={handleExtractMemories}
+                      className="w-full min-h-[40px] rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-[var(--accent-lavender)] font-medium cursor-pointer transition-colors"
+                    >
+                      {extractingMem ? 'Analisando cena...' : 'Apenas Propor Memórias para Revisão'}
+                    </button>
+                  </div>
 
                   {extractedMem && (
                     <div className="space-y-2">
@@ -1644,6 +1797,57 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               {sideInspector === 'campaign' && (
                 <div className="space-y-3">
+                  <button
+                    type="button"
+                    disabled={syncingScene}
+                    onClick={handleSyncScene}
+                    className="w-full min-h-[42px] rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${syncingScene ? 'animate-spin' : ''}`} />
+                    <span>
+                      {syncingScene ? 'Atualizando estado e memórias...' : 'Atualizar Memórias e Local'}
+                    </span>
+                  </button>
+
+                  {lastSyncReport && (
+                    <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 space-y-1.5">
+                      <p className="font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Sincronização concluída</span>
+                      </p>
+                      {lastSyncReport.location && (
+                        <p className="text-[var(--text-primary)] dark:text-slate-100">
+                          Local: {lastSyncReport.location}
+                        </p>
+                      )}
+                      {lastSyncReport.dateTime && (
+                        <p className="text-[var(--text-secondary)] dark:text-slate-300 font-mono-tabular">
+                          {lastSyncReport.dateTime}
+                        </p>
+                      )}
+                      <p className="text-[var(--text-secondary)] dark:text-slate-300">
+                        {lastSyncReport.savedMemories} nova(s) memória(s) canônica(s) salva(s).
+                      </p>
+                      {lastSyncReport.summary && (
+                        <p className="text-[var(--text-secondary)] dark:text-slate-300 italic pt-1 border-t border-emerald-500/20">
+                          {lastSyncReport.summary}
+                        </p>
+                      )}
+                      {lastSyncReport.conflicts.length > 0 && (
+                        <div className="pt-1.5 space-y-1">
+                          <p className="font-semibold text-rose-500 dark:text-rose-300">
+                            {lastSyncReport.conflicts.length} possível(is) conflito(s)
+                          </p>
+                          {lastSyncReport.conflicts.map((c, idx) => (
+                            <p key={idx} className="text-[var(--text-secondary)] dark:text-slate-300">
+                              • {c.existingTitle}: {c.explanation}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {linkedCampaign ? (
                     <>
                       <div className="p-3 rounded-xl border border-white/10 bg-black/30 space-y-1.5">
@@ -1655,6 +1859,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <p className="font-mono-tabular text-slate-400">
                           {linkedCampaign.currentState.fictionalDate} · {linkedCampaign.currentState.fictionalTime}
                         </p>
+                        {linkedCampaign.currentState.lastEventSummary && (
+                          <p className="text-[11px] text-slate-300 pt-1.5 border-t border-white/10 leading-relaxed">
+                            {linkedCampaign.currentState.lastEventSummary}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-1">
                         <p className="font-semibold text-slate-200">Objetivos Ativos</p>
@@ -1668,6 +1877,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           <p key={i} className="text-amber-300">• {t}</p>
                         ))}
                       </div>
+                      {(linkedCampaign.currentState.openMysteries ?? []).length > 0 && (
+                        <div className="space-y-1">
+                          <p className="font-semibold text-slate-200">Mistérios em Aberto</p>
+                          {linkedCampaign.currentState.openMysteries.map((m, i) => (
+                            <p key={i} className="text-violet-300">• {m}</p>
+                          ))}
+                        </div>
+                      )}
                     </>
                   ) : (
                     <p className="text-slate-400">Nenhuma campanha vinculada a esta conversa.</p>
@@ -1851,6 +2068,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-lavender)]" />
               <span>Auditar</span>
+            </button>
+            <button
+              type="button"
+              disabled={syncingScene}
+              onClick={handleSyncScene}
+              title="Atualizar memórias, local e estado da campanha com 1 clique"
+              className="min-h-[34px] px-2.5 rounded-lg border border-violet-500/35 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white disabled:opacity-60 text-xs font-medium text-[var(--accent-lavender)] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingScene ? 'animate-spin' : ''}`} />
+              <span>{syncingScene ? 'Sincronizando...' : 'Atualizar cena'}</span>
             </button>
             <button
               type="button"

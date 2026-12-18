@@ -41,6 +41,29 @@ export interface ExtractedMemoriesResult {
   }>;
 }
 
+export interface SceneSyncResult {
+  currentLocation?: string;
+  fictionalDate?: string;
+  fictionalTime?: string;
+  elapsedTime?: string;
+  lastEventSummary: string;
+  newMemories: Array<{
+    title: string;
+    content: string;
+    memoryType: string;
+    fictionalDate?: string;
+    locationName?: string;
+    consequences?: string;
+  }>;
+  openMysteries?: string[];
+  pendingThreads?: string[];
+  conflicts: Array<{
+    existingTitle: string;
+    newClaim: string;
+    explanation: string;
+  }>;
+}
+
 async function parseError(res: Response): Promise<never> {
   let msg = `Erro HTTP ${res.status}`;
   try {
@@ -176,6 +199,19 @@ export async function extractMemoriesAndConflicts(params: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ task: 'extract_memories', ...params }),
+  });
+  if (!res.ok) return parseError(res);
+  return res.json();
+}
+
+export async function syncSceneState(params: {
+  context: string;
+  prompt: string;
+}): Promise<{ result: SceneSyncResult; model: string }> {
+  const res = await fetch('/api/gemini/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ task: 'sync_scene', ...params }),
   });
   if (!res.ok) return parseError(res);
   return res.json();

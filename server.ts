@@ -756,6 +756,67 @@ async function createServer() {
         return;
       }
 
+      if (task === 'sync_scene') {
+        const interaction = await ai.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          input: `${context ? `ESTADO ATUAL E MEMÓRIAS EXISTENTES:\n${context}\n\n` : ''}${prompt}`,
+          system_instruction:
+            'Você é o cronista oficial de um RPG narrativo. Analise apenas a cena recente e extraia: (1) atualização objetiva de local, data/hora ficcional e resumo do último acontecimento (mantenha os valores atuais caso não tenham mudado); (2) até 4 novas memórias canônicas relevantes (sem duplicar as já existentes); (3) novos mistérios ou pendências abertas; (4) conflitos com o cânone existente. Retorne exclusivamente JSON válido em português.',
+          generation_config: { thinking_level: 'minimal' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                currentLocation: { type: 'string' },
+                fictionalDate: { type: 'string' },
+                fictionalTime: { type: 'string' },
+                elapsedTime: { type: 'string' },
+                lastEventSummary: { type: 'string' },
+                newMemories: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      title: { type: 'string' },
+                      content: { type: 'string' },
+                      memoryType: { type: 'string' },
+                      fictionalDate: { type: 'string' },
+                      locationName: { type: 'string' },
+                      consequences: { type: 'string' },
+                    },
+                    required: ['title', 'content', 'memoryType'],
+                  },
+                },
+                openMysteries: { type: 'array', items: { type: 'string' } },
+                pendingThreads: { type: 'array', items: { type: 'string' } },
+                conflicts: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      existingTitle: { type: 'string' },
+                      newClaim: { type: 'string' },
+                      explanation: { type: 'string' },
+                    },
+                    required: ['existingTitle', 'newClaim', 'explanation'],
+                  },
+                },
+              },
+              required: ['lastEventSummary', 'newMemories', 'conflicts'],
+            },
+          },
+          store: false,
+        });
+
+        const raw =
+          interaction.output_text?.trim() ||
+          '{"lastEventSummary":"","newMemories":[],"openMysteries":[],"pendingThreads":[],"conflicts":[]}';
+        res.json({ result: JSON.parse(raw), model: 'gemini-3.5-flash-lite' });
+        return;
+      }
+
       if (task === 'summarize_session') {
         const interaction = await ai.interactions.create({
           model: 'gemini-4-hydrogen',

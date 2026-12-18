@@ -3,6 +3,7 @@ import {
   Campaign,
   CampaignEvent,
   Character,
+  ChatMessage,
   Conversation,
   LoreEntry,
   Memory,
@@ -23,6 +24,12 @@ export interface CampaignBookChapters {
   timeline: boolean;
   memories: boolean;
   sessions: boolean;
+  transcripts: boolean;
+}
+
+export interface ConversationTranscript {
+  conversation: Conversation;
+  messages: ChatMessage[];
 }
 
 export interface CampaignBookPayload {
@@ -32,6 +39,7 @@ export interface CampaignBookPayload {
   title: string;
   subtitle: string;
   edition: BookThemeEdition;
+  coverImageDataUrl?: string;
   chapters: CampaignBookChapters;
   characters: Character[];
   locations: UniverseLocation[];
@@ -40,6 +48,7 @@ export interface CampaignBookPayload {
   events: CampaignEvent[];
   memories: Memory[];
   conversations: Conversation[];
+  transcripts?: ConversationTranscript[];
 }
 
 function sanitizePdfText(raw?: string): string {
@@ -195,32 +204,65 @@ export function generateCampaignBookPdf(payload: CampaignBookPayload): { pageCou
   doc.setLineWidth(0.6);
   doc.rect(36, 36, pageW - 72, pageH - 72);
 
-  // Decorative emblem circle
+  // Cover image (custom upload or universe cover) or decorative monogram emblem
   const cx = pageW / 2;
-  doc.setFillColor(...pal.panelBg);
-  doc.setDrawColor(...pal.accent);
-  doc.setLineWidth(1.4);
-  doc.circle(cx, 178, 36, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor(...pal.accent);
-  const monogram = sanitizePdfText((payload.title || 'N').charAt(0).toUpperCase()) || 'N';
-  const monoW = doc.getTextWidth(monogram);
-  doc.text(monogram, cx - monoW / 2, 185);
+  let coverTextStartY = 260;
+  let embeddedCover = false;
+
+  if (payload.coverImageDataUrl && payload.coverImageDataUrl.startsWith('data:image/')) {
+    try {
+      const mimeMatch = payload.coverImageDataUrl.match(/^data:image\/(png|jpe?g|webp)/i);
+      const format = mimeMatch && mimeMatch[1].toLowerCase() === 'png' ? 'PNG' : 'JPEG';
+      const imgProps = doc.getImageProperties(payload.coverImageDataUrl);
+      const maxW = pageW - 150;
+      const maxH = 215;
+      const ratio = imgProps.width > 0 && imgProps.height > 0 ? imgProps.width / imgProps.height : 1.5;
+      let drawW = maxW;
+      let drawH = drawW / ratio;
+      if (drawH > maxH) {
+        drawH = maxH;
+        drawW = drawH * ratio;
+      }
+      const imgX = cx - drawW / 2;
+      const imgY = 74;
+      doc.setFillColor(...pal.panelBg);
+      doc.setDrawColor(...pal.accent);
+      doc.setLineWidth(1.4);
+      doc.roundedRect(imgX - 5, imgY - 5, drawW + 10, drawH + 10, 6, 6, 'FD');
+      doc.addImage(payload.coverImageDataUrl, format, imgX, imgY, drawW, drawH);
+      coverTextStartY = imgY + drawH + 42;
+      embeddedCover = true;
+    } catch {
+      embeddedCover = false;
+    }
+  }
+
+  if (!embeddedCover) {
+    doc.setFillColor(...pal.panelBg);
+    doc.setDrawColor(...pal.accent);
+    doc.setLineWidth(1.4);
+    doc.circle(cx, 178, 36, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.setTextColor(...pal.accent);
+    const monogram = sanitizePdfText((payload.title || 'N').charAt(0).toUpperCase()) || 'N';
+    const monoW = doc.getTextWidth(monogram);
+    doc.text(monogram, cx - monoW / 2, 185);
+  }
 
   doc.setFontSize(10);
   doc.setTextColor(...pal.accent);
   const eyebrow = sanitizePdfText(`CRÔNICA DE ${universe.name.toUpperCase()}`);
-  doc.text(eyebrow, cx - doc.getTextWidth(eyebrow) / 2, 260);
+  doc.text(eyebrow, cx - doc.getTextWidth(eyebrow) / 2, coverTextStartY);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(28);
+  doc.setFontSize(embeddedCover ? 24 : 28);
   doc.setTextColor(...pal.title);
   const titleLines = doc.splitTextToSize(sanitizePdfText(payload.title || universe.name), pageW - 140) as string[];
-  let ty = 308;
+  let ty = coverTextStartY + 42;
   for (const tl of titleLines.slice(0, 3)) {
     doc.text(tl, cx - doc.getTextWidth(tl) / 2, ty);
-    ty += 34;
+    ty += embeddedCover ? 30 : 34;
   }
 
   doc.setDrawColor(...pal.accent);
@@ -228,16 +270,16 @@ export function generateCampaignBookPdf(payload: CampaignBookPayload): { pageCou
   doc.line(cx - 56, ty + 4, cx + 56, ty + 4);
 
   doc.setFont('helvetica', 'italic');
-  doc.setFontSize(12);
+  doc.setFontSize(11.5);
   doc.setTextColor(...pal.muted);
   const subLines = doc.splitTextToSize(
     sanitizePdfText(payload.subtitle || universe.description || 'Compêndio narrativo compilado no Nyxis Chronicles.'),
     pageW - 160
   ) as string[];
-  let sy = ty + 34;
+  let sy = ty + 30;
   for (const sl of subLines.slice(0, 4)) {
     doc.text(sl, cx - doc.getTextWidth(sl) / 2, sy);
-    sy += 18;
+    sy += 17;
   }
 
   // Cover metadata footer box
@@ -270,6 +312,14 @@ export function generateCampaignBookPdf(payload: CampaignBookPayload): { pageCou
   if (chapters.timeline) tocItems.push({ label: 'Cronologia & Acontecimentos', count: `${payload.events.length} eventos` });
   if (chapters.memories) tocItems.push({ label: 'Memórias Canônicas Aprovadas', count: `${payload.memories.length} memórias` });
   if (chapters.sessions) tocItems.push({ label: 'Resumo das Sessões', count: `${payload.conversations.length} sessões` });
+  if (chapters.transcripts) {
+    const trList = payload.transcripts ?? [];
+    const totalMsgs = trList.reduce((sum, t) => sum + t.messages.length, 0);
+    tocItems.push({
+      label: 'Transcrição Completa das Conversas',
+      count: `${trList.length} sessões · ${totalMsgs} turnos`,
+    });
+  }
 
   addContentPage();
   writeChapterHeading('Índice', 'Sumário do Livro');
@@ -456,6 +506,92 @@ export function generateCampaignBookPdf(payload: CampaignBookPayload): { pageCou
           conv.sessionSummary || 'Sessão sem resumo gerado. Abra a conversa no app para gerar o resumo estruturado.',
           { italic: !conv.sessionSummary, color: conv.sessionSummary ? pal.body : pal.muted, spaceAfter: 8 }
         );
+      });
+    }
+  }
+
+  // === CAPÍTULO: TRANSCRIÇÃO COMPLETA DAS CONVERSAS ===
+  if (chapters.transcripts) {
+    const trList = payload.transcripts ?? [];
+    addContentPage();
+    writeChapterHeading(`Capítulo ${chapterNum++}`, 'Transcrição das Conversas');
+    if (trList.length === 0) {
+      writeWrapped('Nenhuma conversa selecionada para transcrição.', { italic: true, color: pal.muted });
+    } else {
+      const stripInlineMarkdown = (raw: string) =>
+        raw
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/\*(.+?)\*/g, '$1')
+          .replace(/`(.+?)`/g, '$1')
+          .replace(/^#{1,4}\s+/gm, '')
+          .replace(/^>\s?/gm, '');
+
+      trList.forEach(({ conversation, messages: convMsgs }, idx) => {
+        if (idx > 0) addContentPage();
+        writeCardStart(
+          conversation.title,
+          `${convMsgs.length} turnos · ${conversation.narrativeMode.replace('_', ' ')}`
+        );
+        if (convMsgs.length === 0) {
+          writeWrapped('Esta conversa ainda não possui mensagens registradas.', {
+            italic: true,
+            color: pal.muted,
+            spaceAfter: 10,
+          });
+          return;
+        }
+        convMsgs.forEach((msg) => {
+          const roleLabel =
+            msg.roleType === 'user'
+              ? 'Jogador'
+              : msg.roleType === 'ooc'
+                ? 'Fora de Cena'
+                : msg.roleType === 'narrator'
+                  ? 'Narrador'
+                  : 'Personagem';
+          ensureSpace(34);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9);
+          doc.setTextColor(...(msg.roleType === 'user' ? pal.accent : pal.title));
+          doc.text(
+            sanitizePdfText(`${msg.speakerName || roleLabel}  ·  ${roleLabel}  (#${msg.sequence})`),
+            marginX,
+            y
+          );
+          y += 13;
+
+          const paragraphs = (msg.content || '').split(/\n+/);
+          paragraphs.forEach((para) => {
+            const trimmed = para.trim();
+            if (!trimmed) return;
+            const isDialogue = trimmed.startsWith('—') || trimmed.startsWith('- ');
+            const isNote = trimmed.startsWith('>');
+            const isItalicOnly = /^\*[^*].*[^*]\*$/.test(trimmed);
+            writeWrapped(stripInlineMarkdown(trimmed), {
+              size: isNote ? 9.5 : 10,
+              italic: isItalicOnly || isNote,
+              indent: isDialogue || isNote ? 12 : 4,
+              color: isNote ? pal.muted : pal.body,
+              spaceAfter: 4,
+            });
+          });
+
+          if (msg.note) {
+            writeWrapped(`[Nota] ${msg.note}`, {
+              size: 8.5,
+              italic: true,
+              indent: 12,
+              color: pal.muted,
+              spaceAfter: 3,
+            });
+          }
+
+          doc.setDrawColor(...pal.rule);
+          doc.setLineWidth(0.35);
+          ensureSpace(12);
+          doc.line(marginX, y + 1, pageW - marginX, y + 1);
+          y += 11;
+        });
       });
     }
   }

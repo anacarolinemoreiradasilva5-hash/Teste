@@ -1388,6 +1388,7 @@ function MainStudio() {
               onDeleteMessage={handleDeleteMessage}
               onSaveMemory={handleSaveMemory}
               onSaveEvent={handleSaveEvent}
+              onSaveCampaign={handleSaveCampaign}
               onSaveThemePreset={handleSaveThemePreset}
               onRecordAudit={handleRecordAudit}
               onNotify={notify}
@@ -1615,6 +1616,7 @@ function MainStudio() {
       {bookModal.open && activeUniverse && (
         <CampaignBookModal
           open={bookModal.open}
+          uid={user.uid}
           universe={activeUniverse}
           campaigns={workspace.campaigns}
           initialCampaignId={bookModal.campaignId}
