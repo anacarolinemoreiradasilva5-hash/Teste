@@ -1,0 +1,589 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado do usuário autenticado e preferências globais da plataforma.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "platformName": { "type": "string", "maxLength": 80 },
+        "globalTheme": { "type": "string", "enum": ["obsidian-violet", "light-grimoire"] },
+        "defaultModel": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "platformName", "globalTheme", "defaultModel", "createdAt", "updatedAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Perfil de jogador reutilizável (persona de mesa, estilo de jogo e preferências) que o usuário pode criar em múltiplas variações e vincular às campanhas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "playerAlias": { "type": "string", "maxLength": 80 },
+        "playStyle": { "type": "string", "maxLength": 240 },
+        "preferences": { "type": "string", "maxLength": 1500 },
+        "bio": { "type": "string", "maxLength": 2000 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "ChatTheme": {
+      "title": "ChatTheme",
+      "description": "Tema visual reutilizável para personalização de conversas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "mode": { "type": "string", "enum": ["dark", "light", "custom"] },
+        "config": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "mode", "config", "createdAt", "updatedAt"]
+    },
+    "AIProfile": {
+      "title": "AIProfile",
+      "description": "Perfil de comportamento e personalidade do narrador de IA.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 64 },
+        "narrativeMode": { "type": "string", "maxLength": 48 },
+        "config": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "model", "narrativeMode", "config", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro de operações, auditorias de continuidade e consumo de modelos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 120 },
+        "model": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "estimatedTokens": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "action", "model", "summary", "estimatedTokens", "createdAt"]
+    },
+    "Backup": {
+      "title": "Backup",
+      "description": "Ponto de restauração completo ou de universo exportável.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 120 },
+        "snapshotJson": { "type": "string", "maxLength": 450000 },
+        "entityCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "label", "snapshotJson", "entityCount", "createdAt"]
+    },
+    "Universe": {
+      "title": "Universe",
+      "description": "Espaço narrativo isolado com identidade, regras e histórico próprios.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "backgroundImage": { "type": "string", "maxLength": 500 },
+        "genre": { "type": "string", "maxLength": 80 },
+        "theme": { "type": "string", "maxLength": 120 },
+        "visualStyle": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "maxLength": 40 },
+        "setting": { "type": "string", "maxLength": 240 },
+        "historicalPeriod": { "type": "string", "maxLength": 120 },
+        "realismLevel": { "type": "string", "maxLength": 60 },
+        "originType": { "type": "string", "enum": ["original", "adapted"] },
+        "originWork": { "type": "string", "maxLength": 120 },
+        "generalInfo": { "type": "string", "maxLength": 12000 },
+        "specificRules": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "description", "genre", "language", "originType", "createdAt", "updatedAt"]
+    },
+    "UniverseSetting": {
+      "title": "UniverseSetting",
+      "description": "Configurações de IA, regras narrativas, autonomia do jogador e hierarquia de instruções do universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["universe_settings", "narrative_rules"] },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "kind", "payload", "createdAt", "updatedAt"]
+    },
+    "Tag": {
+      "title": "Tag",
+      "description": "Etiqueta organizacional isolada por universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 48 },
+        "color": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "color", "createdAt", "updatedAt"]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Ficha completa de personagem isolada ao universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "controlType": { "type": "string", "enum": ["ai", "user", "shared", "secondary", "temporary"] },
+        "isFavorite": { "type": "boolean" },
+        "visualIdentity": { "type": "object" },
+        "identification": { "type": "object" },
+        "appearance": { "type": "object" },
+        "personality": { "type": "object" },
+        "history": { "type": "object" },
+        "referenceImages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "displayName", "controlType", "isFavorite", "visualIdentity", "identification", "appearance", "personality", "history", "createdAt", "updatedAt"]
+    },
+    "CharacterRelationship": {
+      "title": "CharacterRelationship",
+      "description": "Relacionamento direcionado e evolutivo entre dois personagens do mesmo universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceCharacterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetCharacterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "relationType": { "type": "string", "maxLength": 80 },
+        "history": { "type": "string", "maxLength": 2000 },
+        "closeness": { "type": "number" },
+        "trust": { "type": "number" },
+        "conflicts": { "type": "string", "maxLength": 1200 },
+        "knownFeelings": { "type": "string", "maxLength": 1000 },
+        "hiddenInfo": { "type": "string", "maxLength": 1000 },
+        "currentState": { "type": "string", "maxLength": 240 },
+        "evolution": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "sourceCharacterId", "targetCharacterId", "relationType", "closeness", "trust", "currentState", "createdAt", "updatedAt"]
+    },
+    "CharacterKnowledge": {
+      "title": "CharacterKnowledge",
+      "description": "Base epistêmica individual de cada personagem.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "characterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["knows", "believes", "suspects", "unaware", "discovered", "secret"] },
+        "fact": { "type": "string", "maxLength": 2000 },
+        "sourceNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "characterId", "category", "fact", "createdAt", "updatedAt"]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "Localização geográfica ou espacial do universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentLocationId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "atmosphere": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "kind", "description", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Organização, facção ou instituição do universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "maxLength": 60 },
+        "alignment": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "goals": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "kind", "description", "createdAt", "updatedAt"]
+    },
+    "LoreEntry": {
+      "title": "LoreEntry",
+      "description": "Entrada hierárquica da enciclopédia do universo com classificação de cânone.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "keywords": { "type": "array" },
+        "tags": { "type": "array" },
+        "classification": {
+          "type": "string",
+          "enum": ["confirmed_canon", "user_established", "experimental", "hypothesis", "plausible_inference", "unresolved_mystery", "unknown", "outdated", "discarded"]
+        },
+        "importance": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "visibleToAI": { "type": "boolean" },
+        "validationStatus": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "title", "category", "summary", "content", "classification", "importance", "visibleToAI", "createdAt", "updatedAt"]
+    },
+    "UniverseDocument": {
+      "title": "UniverseDocument",
+      "description": "Documento importado ou de referência para consulta contextual seletiva.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "folder": { "type": "string", "maxLength": 120 },
+        "fileType": { "type": "string", "maxLength": 32 },
+        "extractedContent": { "type": "string", "maxLength": 80000 },
+        "tags": { "type": "array" },
+        "linkedCharacterIds": { "type": "array" },
+        "linkedCampaignIds": { "type": "array" },
+        "priority": { "type": "number" },
+        "isOfficialReference": { "type": "boolean" },
+        "version": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "title", "folder", "fileType", "extractedContent", "priority", "isOfficialReference", "version", "createdAt", "updatedAt"]
+    },
+    "Attachment": {
+      "title": "Attachment",
+      "description": "Anexo visual ou mídia gerada vinculada ao universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 140 },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "urlOrData": { "type": "string", "maxLength": 450000 },
+        "aspectRatio": { "type": "string", "maxLength": 16 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "label", "mimeType", "urlOrData", "targetType", "createdAt"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Campanha narrativa com estado atual, tempo ficcional e objetivos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "playerProfileId": { "type": "string", "maxLength": 128 },
+        "playerCharacterId": { "type": "string", "maxLength": 128 },
+        "participantIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "paused", "completed", "archived"] },
+        "currentState": { "type": "object" },
+        "particularRules": { "type": "string", "maxLength": 4000 },
+        "objectives": { "type": "array" },
+        "arcs": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "description", "status", "currentState", "createdAt", "updatedAt"]
+    },
+    "CampaignEvent": {
+      "title": "CampaignEvent",
+      "description": "Evento cronológico da campanha ou história do universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "eventType": { "type": "string", "enum": ["major", "secondary", "location_change", "encounter", "conflict", "relationship_shift", "revelation", "consequence"] },
+        "fictionalDate": { "type": "string", "maxLength": 80 },
+        "fictionalTime": { "type": "string", "maxLength": 40 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "characterIds": { "type": "array" },
+        "consequences": { "type": "string", "maxLength": 2000 },
+        "sourceMessageId": { "type": "string", "maxLength": 128 },
+        "orderIndex": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "title", "description", "eventType", "fictionalDate", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "Timeline": {
+      "title": "Timeline",
+      "description": "Linha do tempo nomeada dentro de um universo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "era": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "name", "era", "createdAt", "updatedAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Memória persistente de longo prazo com controle de conflitos e versionamento.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memoryType": { "type": "string", "enum": ["universe", "character", "campaign", "conversation", "permanent", "temporary"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "fictionalDate": { "type": "string", "maxLength": 80 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "characterIds": { "type": "array" },
+        "consequences": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["approved", "pending_approval", "conflict", "archived"] },
+        "pinned": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "conflictWithId": { "type": "string", "maxLength": 128 },
+        "sourceMessageId": { "type": "string", "maxLength": 128 },
+        "previousVersions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "memoryType", "title", "content", "status", "pinned", "locked", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Conversa de RPG individual com tema visual, contexto e configurações de IA próprios.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "leadCharacterId": { "type": "string", "maxLength": 128 },
+        "participantIds": { "type": "array" },
+        "narrativeMode": { "type": "string", "maxLength": 48 },
+        "modelOverride": { "type": "string", "maxLength": 64 },
+        "initialContext": { "type": "string", "maxLength": 4000 },
+        "specificRules": { "type": "string", "maxLength": 4000 },
+        "activeBranchId": { "type": "string", "maxLength": 128 },
+        "themeConfig": { "type": "object" },
+        "aiConfig": { "type": "object" },
+        "sessionSummary": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "title", "narrativeMode", "activeBranchId", "themeConfig", "aiConfig", "createdAt", "updatedAt"]
+    },
+    "ConversationBranch": {
+      "title": "ConversationBranch",
+      "description": "Ramificação narrativa preservando histórico anterior sem alterar a linha original.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "parentBranchId": { "type": "string", "maxLength": 128 },
+        "forkedFromMessageId": { "type": "string", "maxLength": 128 },
+        "forkedSequence": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "conversationId", "name", "forkedSequence", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Mensagem individual de conversa com identidade visual, alternativas, notas e metadados de ramificação.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "universeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sequence": { "type": "number" },
+        "roleType": { "type": "string", "enum": ["user", "narrator", "character", "system", "observation", "ooc"] },
+        "speakerId": { "type": "string", "maxLength": 128 },
+        "speakerName": { "type": "string", "maxLength": 120 },
+        "content": { "type": "string", "maxLength": 32000 },
+        "alternatives": { "type": "array" },
+        "activeAlternativeIndex": { "type": "number" },
+        "imageDataUrl": { "type": "string", "maxLength": 450000 },
+        "imageAspectRatio": { "type": "string", "maxLength": 16 },
+        "pinned": { "type": "boolean" },
+        "isImportantEvent": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 2000 },
+        "modelUsed": { "type": "string", "maxLength": 64 },
+        "thoughtSummary": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "universeId", "conversationId", "branchId", "sequence", "roleType", "speakerName", "content", "pinned", "isImportantEvent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado do usuário autenticado."
+    },
+    "/users/{userId}/playerProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Perfis de jogador criados pelo usuário para uso nas campanhas."
+    },
+    "/users/{userId}/chatThemes/{themeId}": {
+      "schema": { "$ref": "#/entities/ChatTheme" },
+      "description": "Temas visuais salvos do usuário."
+    },
+    "/users/{userId}/aiProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/AIProfile" },
+      "description": "Perfis de comportamento da IA salvos do usuário."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Histórico de auditorias e consumo de modelos."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/Backup" },
+      "description": "Backups exportáveis do usuário."
+    },
+    "/users/{userId}/universes/{universeId}": {
+      "schema": { "$ref": "#/entities/Universe" },
+      "description": "Universo ficcional independente pertencente ao usuário."
+    },
+    "/users/{userId}/universes/{universeId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UniverseSetting" },
+      "description": "Configurações de IA, regras narrativas e autonomia do jogador do universo."
+    },
+    "/users/{userId}/universes/{universeId}/tags/{tagId}": {
+      "schema": { "$ref": "#/entities/Tag" },
+      "description": "Tags do universo."
+    },
+    "/users/{userId}/universes/{universeId}/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Personagens do universo."
+    },
+    "/users/{userId}/universes/{universeId}/relationships/{relationshipId}": {
+      "schema": { "$ref": "#/entities/CharacterRelationship" },
+      "description": "Relacionamentos entre personagens do universo."
+    },
+    "/users/{userId}/universes/{universeId}/characterKnowledge/{knowledgeId}": {
+      "schema": { "$ref": "#/entities/CharacterKnowledge" },
+      "description": "Conhecimento individual por personagem."
+    },
+    "/users/{userId}/universes/{universeId}/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/Location" },
+      "description": "Locais do universo."
+    },
+    "/users/{userId}/universes/{universeId}/organizations/{organizationId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organizações e facções do universo."
+    },
+    "/users/{userId}/universes/{universeId}/loreEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LoreEntry" },
+      "description": "Entradas hierárquicas da enciclopédia do universo."
+    },
+    "/users/{userId}/universes/{universeId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/UniverseDocument" },
+      "description": "Documentos e arquivos extraídos do universo."
+    },
+    "/users/{userId}/universes/{universeId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/Attachment" },
+      "description": "Anexos visuais e imagens geradas no universo."
+    },
+    "/users/{userId}/universes/{universeId}/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/Campaign" },
+      "description": "Campanhas independentes do universo."
+    },
+    "/users/{userId}/universes/{universeId}/campaignEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CampaignEvent" },
+      "description": "Eventos cronológicos das campanhas."
+    },
+    "/users/{userId}/universes/{universeId}/timelines/{timelineId}": {
+      "schema": { "$ref": "#/entities/Timeline" },
+      "description": "Linhas do tempo do universo."
+    },
+    "/users/{userId}/universes/{universeId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Memórias de longo prazo isoladas do universo."
+    },
+    "/users/{userId}/universes/{universeId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Conversas de RPG dentro do universo."
+    },
+    "/users/{userId}/universes/{universeId}/conversations/{conversationId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/ConversationBranch" },
+      "description": "Ramificações narrativas da conversa."
+    },
+    "/users/{userId}/universes/{universeId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Mensagens da conversa."
+    }
+  }
+}

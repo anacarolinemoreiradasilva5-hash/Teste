@@ -1,0 +1,6 @@
+{
+  "name": "Nyxis Chronicles",
+  "description": "Plataforma de RPG narrativo com IA, criação de universos ficcionais independentes, memória contextual de longo prazo e personalização visual avançada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

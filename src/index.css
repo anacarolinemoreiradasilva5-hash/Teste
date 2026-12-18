@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f7f5fc;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #efebf9;
+  --text-primary: #141024;
+  --text-secondary: #5b5378;
+  --border-subtle: rgba(20, 16, 36, 0.1);
+  --accent-primary: #7c3aed;
+  --accent-lavender: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.12);
+}
+
+.dark {
+  --bg-canvas: #0a0712;
+  --bg-surface: #130e24;
+  --bg-surface-alt: #1a1432;
+  --text-primary: #f1ecff;
+  --text-secondary: #a79cc9;
+  --border-subtle: rgba(180, 140, 255, 0.15);
+  --accent-primary: #8b3dff;
+  --accent-lavender: #b48cff;
+  --accent-soft: rgba(139, 61, 255, 0.18);
+}
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Outfit', system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.dark .bg-vesper-aura {
+  background-image: radial-gradient(
+    ellipse 85% 48% at 50% -8%,
+    rgba(139, 61, 255, 0.2),
+    transparent 68%
+  );
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

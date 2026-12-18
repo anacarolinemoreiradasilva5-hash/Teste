@@ -1,0 +1,954 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Rede de Segurança Global: negação padrão absoluta
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Primitivas Reutilizáveis ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptStringList(data, key, maxItems) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxItems &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function hasUniverseParent(userId, universeId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/universes/$(universeId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/universes/$(universeId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasConversationParent(userId, universeId, conversationId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/universes/$(universeId)/conversations/$(conversationId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/universes/$(universeId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+    }
+
+    // === Blueprints de Validação ===
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'platformName', 'globalTheme', 'defaultModel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'platformName', 'globalTheme', 'defaultModel', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        isOptString(data, 'photoURL', 500) &&
+        data.platformName is string && data.platformName.size() >= 1 && data.platformName.size() <= 80 &&
+        data.globalTheme in ['obsidian-violet', 'light-grimoire'] &&
+        data.defaultModel is string && data.defaultModel.size() <= 64 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerProfile(data, profileId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'playerAlias', 'playStyle',
+          'preferences', 'bio', 'accentColor', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == profileId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isOptString(data, 'playerAlias', 80) &&
+        isOptString(data, 'playStyle', 240) &&
+        isOptString(data, 'preferences', 1500) &&
+        isOptString(data, 'bio', 2000) &&
+        isOptString(data, 'accentColor', 32) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidChatTheme(data, themeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'mode', 'config', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'mode', 'config', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == themeId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.mode in ['dark', 'light', 'custom'] &&
+        data.config is map && data.config.keys().size() <= 40 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidAIProfile(data, profileId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'model', 'narrativeMode', 'config', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'model', 'narrativeMode', 'config', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == profileId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.model is string && data.model.size() <= 64 &&
+        data.narrativeMode is string && data.narrativeMode.size() <= 48 &&
+        data.config is map && data.config.keys().size() <= 40 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'action', 'model', 'summary', 'estimatedTokens', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'action', 'model', 'summary', 'estimatedTokens', 'createdAt']) &&
+        isValidId(data.id) && data.id == logId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.universeId is string && data.universeId.size() <= 128 &&
+        data.action is string && data.action.size() <= 120 &&
+        data.model is string && data.model.size() <= 64 &&
+        data.summary is string && data.summary.size() <= 2000 &&
+        (data.estimatedTokens is int || data.estimatedTokens is float) && data.estimatedTokens >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBackup(data, backupId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'label', 'snapshotJson', 'entityCount', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'label', 'snapshotJson', 'entityCount', 'createdAt']) &&
+        isValidId(data.id) && data.id == backupId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.universeId is string && data.universeId.size() <= 128 &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+        data.snapshotJson is string && data.snapshotJson.size() <= 450000 &&
+        (data.entityCount is int || data.entityCount is float) && data.entityCount >= 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUniverse(data, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'description', 'genre', 'language', 'originType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'coverImage', 'backgroundImage',
+          'genre', 'theme', 'visualStyle', 'language', 'setting', 'historicalPeriod',
+          'realismLevel', 'originType', 'originWork', 'generalInfo', 'specificRules',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == universeId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 4000 &&
+        isOptString(data, 'coverImage', 500) &&
+        isOptString(data, 'backgroundImage', 500) &&
+        data.genre is string && data.genre.size() <= 80 &&
+        isOptString(data, 'theme', 120) &&
+        isOptString(data, 'visualStyle', 120) &&
+        data.language is string && data.language.size() <= 40 &&
+        isOptString(data, 'setting', 240) &&
+        isOptString(data, 'historicalPeriod', 120) &&
+        isOptString(data, 'realismLevel', 60) &&
+        data.originType in ['original', 'adapted'] &&
+        isOptString(data, 'originWork', 120) &&
+        isOptString(data, 'generalInfo', 12000) &&
+        isOptString(data, 'specificRules', 12000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidUniverseSetting(data, settingId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'kind', 'payload', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'kind', 'payload', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == settingId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.kind in ['universe_settings', 'narrative_rules'] &&
+        data.payload is map && data.payload.keys().size() <= 40 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidTag(data, tagId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'name', 'color', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'name', 'color', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == tagId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 48 &&
+        data.color is string && data.color.size() <= 32 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacter(data, characterId, universeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'universeId', 'name', 'displayName', 'controlType',
+          'isFavorite', 'visualIdentity', 'identification', 'appearance',
+          'personality', 'history', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'name', 'displayName', 'avatarUrl',
+          'controlType', 'isFavorite', 'visualIdentity', 'identification',
+          'appearance', 'personality', 'history', 'referenceImages',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == characterId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isOptString(data, 'avatarUrl', 500) &&
+        data.controlType in ['ai', 'user', 'shared', 'secondary', 'temporary'] &&
+        data.isFavorite is bool &&
+        data.visualIdentity is map && data.visualIdentity.keys().size() <= 15 &&
+        data.identification is map && data.identification.keys().size() <= 20 &&
+        data.appearance is map && data.appearance.keys().size() <= 20 &&
+        data.personality is map && data.personality.keys().size() <= 25 &&
+        data.history is map && data.history.keys().size() <= 20 &&
+        isOptStringList(data, 'referenceImages', 12) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidRelationship(data, relId, universeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'universeId', 'sourceCharacterId', 'targetCharacterId',
+          'relationType', 'closeness', 'trust', 'currentState', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'sourceCharacterId', 'targetCharacterId',
+          'relationType', 'history', 'closeness', 'trust', 'conflicts',
+          'knownFeelings', 'hiddenInfo', 'currentState', 'evolution', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == relId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isValidId(data.sourceCharacterId) &&
+        isValidId(data.targetCharacterId) &&
+        data.relationType is string && data.relationType.size() <= 80 &&
+        isOptString(data, 'history', 2000) &&
+        (data.closeness is int || data.closeness is float) && data.closeness >= 0 && data.closeness <= 100 &&
+        (data.trust is int || data.trust is float) && data.trust >= 0 && data.trust <= 100 &&
+        isOptString(data, 'conflicts', 1200) &&
+        isOptString(data, 'knownFeelings', 1000) &&
+        isOptString(data, 'hiddenInfo', 1000) &&
+        data.currentState is string && data.currentState.size() <= 240 &&
+        isOptString(data, 'evolution', 2000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacterKnowledge(data, knowId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'characterId', 'category', 'fact', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'characterId', 'category', 'fact', 'sourceNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == knowId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isValidId(data.characterId) &&
+        data.category in ['knows', 'believes', 'suspects', 'unaware', 'discovered', 'secret'] &&
+        data.fact is string && data.fact.size() >= 1 && data.fact.size() <= 2000 &&
+        isOptString(data, 'sourceNote', 500) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidLocation(data, locId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'name', 'kind', 'description', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'parentLocationId', 'name', 'kind', 'description', 'atmosphere', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == locId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isOptString(data, 'parentLocationId', 128) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.kind is string && data.kind.size() <= 60 &&
+        data.description is string && data.description.size() <= 4000 &&
+        isOptString(data, 'atmosphere', 1000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data, orgId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'name', 'kind', 'description', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'name', 'kind', 'alignment', 'description', 'goals', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == orgId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.kind is string && data.kind.size() <= 60 &&
+        isOptString(data, 'alignment', 120) &&
+        data.description is string && data.description.size() <= 4000 &&
+        isOptString(data, 'goals', 2000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidLoreEntry(data, entryId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'title', 'category', 'summary', 'content', 'classification', 'importance', 'visibleToAI', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'parentId', 'title', 'category',
+          'summary', 'content', 'keywords', 'tags', 'classification',
+          'importance', 'visibleToAI', 'validationStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == entryId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isOptString(data, 'parentId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.summary is string && data.summary.size() <= 600 &&
+        data.content is string && data.content.size() <= 20000 &&
+        isOptStringList(data, 'keywords', 20) &&
+        isOptStringList(data, 'tags', 20) &&
+        data.classification in ['confirmed_canon', 'user_established', 'experimental', 'hypothesis', 'plausible_inference', 'unresolved_mystery', 'unknown', 'outdated', 'discarded'] &&
+        data.importance in ['critical', 'high', 'medium', 'low'] &&
+        data.visibleToAI is bool &&
+        isOptString(data, 'validationStatus', 60) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidUniverseDocument(data, docId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'title', 'folder', 'fileType', 'extractedContent', 'priority', 'isOfficialReference', 'version', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'title', 'folder', 'fileType',
+          'extractedContent', 'tags', 'linkedCharacterIds', 'linkedCampaignIds',
+          'priority', 'isOfficialReference', 'version', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == docId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.folder is string && data.folder.size() <= 120 &&
+        data.fileType is string && data.fileType.size() <= 32 &&
+        data.extractedContent is string && data.extractedContent.size() <= 80000 &&
+        isOptStringList(data, 'tags', 20) &&
+        isOptStringList(data, 'linkedCharacterIds', 30) &&
+        isOptStringList(data, 'linkedCampaignIds', 20) &&
+        (data.priority is int || data.priority is float) && data.priority >= 1 && data.priority <= 10 &&
+        data.isOfficialReference is bool &&
+        (data.version is int || data.version is float) && data.version >= 1 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data, attachmentId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'label', 'mimeType', 'urlOrData', 'targetType', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'label', 'mimeType', 'urlOrData', 'aspectRatio', 'targetType', 'targetId', 'createdAt']) &&
+        isValidId(data.id) && data.id == attachmentId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.label is string && data.label.size() <= 140 &&
+        data.mimeType is string && data.mimeType.size() <= 64 &&
+        data.urlOrData is string && data.urlOrData.size() <= 450000 &&
+        isOptString(data, 'aspectRatio', 16) &&
+        data.targetType is string && data.targetType.size() <= 40 &&
+        isOptString(data, 'targetId', 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCampaign(data, campaignId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'name', 'description', 'status', 'currentState', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'name', 'description', 'coverImage',
+          'playerProfileId', 'playerCharacterId', 'participantIds', 'status', 'currentState',
+          'particularRules', 'objectives', 'arcs', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == campaignId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 3000 &&
+        isOptString(data, 'coverImage', 500) &&
+        isOptString(data, 'playerProfileId', 128) &&
+        isOptString(data, 'playerCharacterId', 128) &&
+        isOptStringList(data, 'participantIds', 30) &&
+        data.status in ['active', 'paused', 'completed', 'archived'] &&
+        data.currentState is map && data.currentState.keys().size() <= 20 &&
+        isOptString(data, 'particularRules', 4000) &&
+        isOptStringList(data, 'objectives', 30) &&
+        isOptStringList(data, 'arcs', 20) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidCampaignEvent(data, eventId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'title', 'description', 'eventType', 'fictionalDate', 'orderIndex', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'campaignId', 'title', 'description',
+          'eventType', 'fictionalDate', 'fictionalTime', 'locationName',
+          'characterIds', 'consequences', 'sourceMessageId', 'orderIndex',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == eventId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isOptString(data, 'campaignId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 3000 &&
+        data.eventType in ['major', 'secondary', 'location_change', 'encounter', 'conflict', 'relationship_shift', 'revelation', 'consequence'] &&
+        data.fictionalDate is string && data.fictionalDate.size() <= 80 &&
+        isOptString(data, 'fictionalTime', 40) &&
+        isOptString(data, 'locationName', 120) &&
+        isOptStringList(data, 'characterIds', 30) &&
+        isOptString(data, 'consequences', 2000) &&
+        isOptString(data, 'sourceMessageId', 128) &&
+        (data.orderIndex is int || data.orderIndex is float) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidTimeline(data, timelineId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'name', 'era', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'name', 'era', 'description', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == timelineId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.era is string && data.era.size() <= 120 &&
+        isOptString(data, 'description', 2000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data, memoryId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'memoryType', 'title', 'content', 'status', 'pinned', 'locked', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'memoryType', 'title', 'content',
+          'fictionalDate', 'locationName', 'characterIds', 'consequences',
+          'status', 'pinned', 'locked', 'conflictWithId', 'sourceMessageId',
+          'previousVersions', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == memoryId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        data.memoryType in ['universe', 'character', 'campaign', 'conversation', 'permanent', 'temporary'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+        isOptString(data, 'fictionalDate', 80) &&
+        isOptString(data, 'locationName', 120) &&
+        isOptStringList(data, 'characterIds', 30) &&
+        isOptString(data, 'consequences', 1500) &&
+        data.status in ['approved', 'pending_approval', 'conflict', 'archived'] &&
+        data.pinned is bool &&
+        data.locked is bool &&
+        isOptString(data, 'conflictWithId', 128) &&
+        isOptString(data, 'sourceMessageId', 128) &&
+        isOptStringList(data, 'previousVersions', 20) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data, convId, universeId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'title', 'narrativeMode', 'activeBranchId', 'themeConfig', 'aiConfig', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'campaignId', 'title', 'coverImage',
+          'accentColor', 'leadCharacterId', 'participantIds', 'narrativeMode',
+          'modelOverride', 'initialContext', 'specificRules', 'activeBranchId',
+          'themeConfig', 'aiConfig', 'sessionSummary', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == convId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isOptString(data, 'campaignId', 128) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        isOptString(data, 'coverImage', 500) &&
+        isOptString(data, 'accentColor', 32) &&
+        isOptString(data, 'leadCharacterId', 128) &&
+        isOptStringList(data, 'participantIds', 30) &&
+        data.narrativeMode is string && data.narrativeMode.size() <= 48 &&
+        isOptString(data, 'modelOverride', 64) &&
+        isOptString(data, 'initialContext', 4000) &&
+        isOptString(data, 'specificRules', 4000) &&
+        isValidId(data.activeBranchId) &&
+        data.themeConfig is map && data.themeConfig.keys().size() <= 35 &&
+        data.aiConfig is map && data.aiConfig.keys().size() <= 35 &&
+        isOptString(data, 'sessionSummary', 12000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidBranch(data, branchId, universeId, convId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'conversationId', 'name', 'forkedSequence', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'universeId', 'conversationId', 'name', 'parentBranchId', 'forkedFromMessageId', 'forkedSequence', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == branchId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isValidId(data.conversationId) && data.conversationId == convId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isOptString(data, 'parentBranchId', 128) &&
+        isOptString(data, 'forkedFromMessageId', 128) &&
+        (data.forkedSequence is int || data.forkedSequence is float) && data.forkedSequence >= 0 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, msgId, universeId, convId) {
+      return data.keys().hasAll(['id', 'ownerId', 'universeId', 'conversationId', 'branchId', 'sequence', 'roleType', 'speakerName', 'content', 'pinned', 'isImportantEvent', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'universeId', 'conversationId', 'branchId', 'sequence',
+          'roleType', 'speakerId', 'speakerName', 'content', 'alternatives',
+          'activeAlternativeIndex', 'imageDataUrl', 'imageAspectRatio', 'pinned',
+          'isImportantEvent', 'note', 'modelUsed', 'thoughtSummary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == msgId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        isValidId(data.universeId) && data.universeId == universeId &&
+        isValidId(data.conversationId) && data.conversationId == convId &&
+        isValidId(data.branchId) &&
+        (data.sequence is int || data.sequence is float) && data.sequence >= 0 &&
+        data.roleType in ['user', 'narrator', 'character', 'system', 'observation', 'ooc'] &&
+        isOptString(data, 'speakerId', 128) &&
+        data.speakerName is string && data.speakerName.size() >= 1 && data.speakerName.size() <= 120 &&
+        data.content is string && data.content.size() <= 32000 &&
+        isOptStringList(data, 'alternatives', 10) &&
+        (!('activeAlternativeIndex' in data) || data.activeAlternativeIndex is int) &&
+        isOptString(data, 'imageDataUrl', 450000) &&
+        isOptString(data, 'imageAspectRatio', 16) &&
+        data.pinned is bool &&
+        data.isImportantEvent is bool &&
+        isOptString(data, 'note', 2000) &&
+        isOptString(data, 'modelUsed', 64) &&
+        isOptString(data, 'thoughtSummary', 4000) &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    // === Regras por Coleção ===
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'platformName', 'globalTheme', 'defaultModel', 'updatedAt']);
+      allow delete: if false;
+
+      match /playerProfiles/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(profileId) &&
+          isValidPlayerProfile(incoming(), profileId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(profileId) &&
+          isValidPlayerProfile(incoming(), profileId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'playerAlias', 'playStyle', 'preferences', 'bio', 'accentColor', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      match /chatThemes/{themeId} {
+        allow get: if isOwner(userId) && isValidId(themeId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(themeId) &&
+          isValidChatTheme(incoming(), themeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(themeId) &&
+          isValidChatTheme(incoming(), themeId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mode', 'config', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(themeId);
+      }
+
+      match /aiProfiles/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(profileId) &&
+          isValidAIProfile(incoming(), profileId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(profileId) &&
+          isValidAIProfile(incoming(), profileId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'model', 'narrativeMode', 'config', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(profileId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(logId) &&
+          isValidAuditLog(incoming(), logId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(backupId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(backupId) &&
+          isValidBackup(incoming(), backupId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(backupId);
+      }
+
+      match /universes/{universeId} {
+        allow get: if isOwner(userId) && isValidId(universeId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(universeId) &&
+          isValidUniverse(incoming(), universeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(universeId) &&
+          isValidUniverse(incoming(), universeId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'coverImage', 'backgroundImage', 'genre',
+            'theme', 'visualStyle', 'language', 'setting', 'historicalPeriod',
+            'realismLevel', 'originType', 'originWork', 'generalInfo',
+            'specificRules', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(universeId);
+
+        match /settings/{settingId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(settingId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(settingId) &&
+            isValidUniverseSetting(incoming(), settingId, universeId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(settingId) &&
+            isValidUniverseSetting(incoming(), settingId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().kind == existing().kind &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(settingId);
+        }
+
+        match /tags/{tagId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(tagId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(tagId) &&
+            isValidTag(incoming(), tagId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(tagId) &&
+            isValidTag(incoming(), tagId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(tagId);
+        }
+
+        match /characters/{characterId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(characterId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(characterId) &&
+            isValidCharacter(incoming(), characterId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(characterId) &&
+            isValidCharacter(incoming(), characterId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'displayName', 'avatarUrl', 'controlType', 'isFavorite',
+              'visualIdentity', 'identification', 'appearance', 'personality',
+              'history', 'referenceImages', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(characterId);
+        }
+
+        match /relationships/{relationshipId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(relationshipId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(relationshipId) &&
+            isValidRelationship(incoming(), relationshipId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(relationshipId) &&
+            isValidRelationship(incoming(), relationshipId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'relationType', 'history', 'closeness', 'trust', 'conflicts',
+              'knownFeelings', 'hiddenInfo', 'currentState', 'evolution', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(relationshipId);
+        }
+
+        match /characterKnowledge/{knowledgeId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(knowledgeId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(knowledgeId) &&
+            isValidCharacterKnowledge(incoming(), knowledgeId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(knowledgeId) &&
+            isValidCharacterKnowledge(incoming(), knowledgeId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().characterId == existing().characterId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'fact', 'sourceNote', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(knowledgeId);
+        }
+
+        match /locations/{locationId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(locationId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(locationId) &&
+            isValidLocation(incoming(), locationId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(locationId) &&
+            isValidLocation(incoming(), locationId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['parentLocationId', 'name', 'kind', 'description', 'atmosphere', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(locationId);
+        }
+
+        match /organizations/{organizationId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(organizationId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(organizationId) &&
+            isValidOrganization(incoming(), organizationId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(organizationId) &&
+            isValidOrganization(incoming(), organizationId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'kind', 'alignment', 'description', 'goals', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(organizationId);
+        }
+
+        match /loreEntries/{entryId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(entryId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(entryId) &&
+            isValidLoreEntry(incoming(), entryId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(entryId) &&
+            isValidLoreEntry(incoming(), entryId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'parentId', 'title', 'category', 'summary', 'content', 'keywords',
+              'tags', 'classification', 'importance', 'visibleToAI',
+              'validationStatus', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(entryId);
+        }
+
+        match /documents/{docId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(docId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(docId) &&
+            isValidUniverseDocument(incoming(), docId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(docId) &&
+            isValidUniverseDocument(incoming(), docId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'folder', 'fileType', 'extractedContent', 'tags',
+              'linkedCharacterIds', 'linkedCampaignIds', 'priority',
+              'isOfficialReference', 'version', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(docId);
+        }
+
+        match /attachments/{attachmentId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(attachmentId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(attachmentId) &&
+            isValidAttachment(incoming(), attachmentId, universeId) &&
+            incoming().createdAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(attachmentId);
+        }
+
+        match /campaigns/{campaignId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(campaignId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(campaignId) &&
+            isValidCampaign(incoming(), campaignId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(campaignId) &&
+            isValidCampaign(incoming(), campaignId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'coverImage', 'playerProfileId', 'playerCharacterId',
+              'participantIds', 'status', 'currentState', 'particularRules',
+              'objectives', 'arcs', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(campaignId);
+        }
+
+        match /campaignEvents/{eventId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(eventId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(eventId) &&
+            isValidCampaignEvent(incoming(), eventId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(eventId) &&
+            isValidCampaignEvent(incoming(), eventId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'campaignId', 'title', 'description', 'eventType', 'fictionalDate',
+              'fictionalTime', 'locationName', 'characterIds', 'consequences',
+              'sourceMessageId', 'orderIndex', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(eventId);
+        }
+
+        match /timelines/{timelineId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(timelineId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(timelineId) &&
+            isValidTimeline(incoming(), timelineId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(timelineId) &&
+            isValidTimeline(incoming(), timelineId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'era', 'description', 'updatedAt']) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(timelineId);
+        }
+
+        match /memories/{memoryId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(memoryId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(memoryId) &&
+            isValidMemory(incoming(), memoryId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(memoryId) &&
+            isValidMemory(incoming(), memoryId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memoryType', 'title', 'content', 'fictionalDate', 'locationName',
+              'characterIds', 'consequences', 'status', 'pinned', 'locked',
+              'conflictWithId', 'sourceMessageId', 'previousVersions', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(memoryId);
+        }
+
+        match /conversations/{conversationId} {
+          allow get: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId;
+          allow create: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) &&
+            isValidConversation(incoming(), conversationId, universeId) &&
+            incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+            hasUniverseParent(userId, universeId);
+          allow update: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) &&
+            isValidConversation(incoming(), conversationId, universeId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().universeId == existing().universeId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'campaignId', 'title', 'coverImage', 'accentColor', 'leadCharacterId',
+              'participantIds', 'narrativeMode', 'modelOverride', 'initialContext',
+              'specificRules', 'activeBranchId', 'themeConfig', 'aiConfig',
+              'sessionSummary', 'updatedAt'
+            ]) &&
+            hasUniverseParent(userId, universeId);
+          allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId);
+
+          match /branches/{branchId} {
+            allow get: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(branchId);
+            allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId && existing().conversationId == conversationId;
+            allow create: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(branchId) &&
+              isValidBranch(incoming(), branchId, universeId, conversationId) &&
+              incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+              hasConversationParent(userId, universeId, conversationId);
+            allow update: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(branchId) &&
+              isValidBranch(incoming(), branchId, universeId, conversationId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().universeId == existing().universeId &&
+              incoming().conversationId == existing().conversationId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) &&
+              hasConversationParent(userId, universeId, conversationId);
+            allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(branchId);
+          }
+
+          match /messages/{messageId} {
+            allow get: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(messageId);
+            allow list: if isOwner(userId) && existing().ownerId == request.auth.uid && existing().universeId == universeId && existing().conversationId == conversationId;
+            allow create: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(messageId) &&
+              isValidMessage(incoming(), messageId, universeId, conversationId) &&
+              incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+              hasConversationParent(userId, universeId, conversationId);
+            allow update: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(messageId) &&
+              isValidMessage(incoming(), messageId, universeId, conversationId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().universeId == existing().universeId &&
+              incoming().conversationId == existing().conversationId &&
+              incoming().branchId == existing().branchId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'content', 'alternatives', 'activeAlternativeIndex', 'imageDataUrl',
+                'imageAspectRatio', 'pinned', 'isImportantEvent', 'note',
+                'modelUsed', 'thoughtSummary', 'updatedAt'
+              ]) &&
+              hasConversationParent(userId, universeId, conversationId);
+            allow delete: if isOwner(userId) && isValidId(universeId) && isValidId(conversationId) && isValidId(messageId);
+          }
+        }
+      }
+    }
+  }
+}

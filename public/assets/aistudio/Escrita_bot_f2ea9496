@@ -1,0 +1,1197 @@
+DESENVOLVIMENTO DE UMA PLATAFORMA COMPLETA DE CHATBOT DE IA PARA RPG NARRATIVO, CRIAÇÃO DE HISTÓRIAS E GERENCIAMENTO DE UNIVERSOS FICCIONAIS
+
+1. VISÃO GERAL DO PROJETO
+
+Desenvolva um aplicativo web completo, com experiência prioritariamente mobile, que funcione como uma plataforma avançada de inteligência artificial conversacional voltada à criação, desenvolvimento e interpretação de histórias interativas no formato RPG narrativo.
+
+O aplicativo deve permitir que os usuários criem múltiplos universos ficcionais independentes, desenvolvam personagens, estabeleçam regras narrativas, construam cenários, armazenem informações complexas e interajam com personagens controlados por inteligência artificial.
+
+A experiência deve combinar características de:
+
+- Chatbots avançados de inteligência artificial.
+- RPGs narrativos e interpretativos.
+- Plataformas de escrita criativa.
+- Sistemas de gerenciamento de personagens.
+- Enciclopédias de universos ficcionais.
+- Sistemas de memória contextual de longo prazo.
+- Gerenciadores de campanhas e cronologias.
+- Plataformas de personalização de conversas.
+
+O objetivo principal não é simplesmente permitir que o usuário converse com uma IA.
+
+O objetivo é construir um ambiente no qual a IA consiga interpretar personagens, narrar acontecimentos, administrar múltiplas histórias simultaneamente e respeitar rigorosamente as informações, regras e limitações estabelecidas pelo usuário.
+
+A plataforma deverá oferecer controle detalhado sobre o comportamento da IA, a aparência das conversas, a organização das informações e a continuidade narrativa.
+
+PRINCÍPIO FUNDAMENTAL: CADA UNIVERSO DEVE FUNCIONAR COMO UM AMBIENTE NARRATIVO INDEPENDENTE, COM SUA PRÓPRIA BASE DE CONHECIMENTO, PERSONAGENS, MEMÓRIAS, CONFIGURAÇÕES E CAMPANHAS.
+
+---
+
+2. ARQUITETURA GERAL DO APLICATIVO
+
+Desenvolva uma aplicação funcional, responsiva, mobile-first e preparada para expansão.
+
+A estrutura principal deverá conter:
+
+1. Página inicial.
+2. Biblioteca de universos.
+3. Gerenciador de universos.
+4. Sistema de personagens.
+5. Biblioteca de informações e documentos.
+6. Gerenciador de campanhas.
+7. Sistema de conversas.
+8. Editor avançado de personalização da IA.
+9. Gerenciador de memórias.
+10. Configurações gerais.
+11. Sistema de exportação e importação.
+12. Histórico e gerenciamento de versões.
+
+A navegação deverá ser simples, intuitiva e adaptada especialmente para smartphones.
+
+Utilize uma arquitetura modular, com componentes reutilizáveis, separação entre interface, lógica de negócio, persistência de dados e integração com modelos de IA.
+
+Não desenvolva somente um protótipo visual. Implemente as funcionalidades reais, os estados, os formulários, a navegação, o armazenamento e as operações de criação, edição, exclusão, pesquisa e recuperação de informações.
+
+---
+
+3. SISTEMA DE UNIVERSOS
+
+Esta é uma das funcionalidades mais importantes de todo o aplicativo.
+
+O usuário deverá poder criar quantos universos desejar.
+
+Cada universo funcionará como um espaço de trabalho independente.
+
+3.1. Criação de universos
+
+Cada universo deverá possuir:
+
+- Nome.
+- Descrição.
+- Imagem de capa.
+- Imagem de fundo opcional.
+- Gênero narrativo.
+- Temática.
+- Estilo visual.
+- Idioma.
+- Ambientação.
+- Período histórico.
+- Nível de realismo.
+- Universo original ou baseado em uma obra existente.
+- Informações gerais.
+- Regras específicas.
+- Cronologia.
+- Lista de personagens.
+- Lista de locais.
+- Organizações e facções.
+- Documentos associados.
+- Campanhas existentes.
+- Conversas associadas.
+
+Permitir a personalização completa da página de cada universo.
+
+3.2. Isolamento entre universos
+
+Cada universo deverá possuir uma memória independente.
+
+A IA não poderá utilizar automaticamente informações de um universo em outro.
+
+Exemplo:
+
+Se o usuário possui três universos diferentes, cada um com personagens, regras e acontecimentos próprios, a IA deverá reconhecer em qual universo está trabalhando e consultar exclusivamente as informações pertinentes.
+
+O isolamento deverá abranger:
+
+- Memórias.
+- Personagens.
+- Personalidades.
+- Cronologias.
+- Regras.
+- Documentos.
+- Conversas.
+- Relacionamentos.
+- Acontecimentos.
+- Configurações narrativas.
+
+Permitir transferência manual de personagens, documentos ou informações entre universos, mediante confirmação do usuário.
+
+3.3. Painel de gerenciamento do universo
+
+Cada universo deverá possuir um painel central com abas:
+
+- Visão geral.
+- Personagens.
+- Conversas.
+- Campanhas.
+- Locais.
+- Organizações.
+- Cronologia.
+- Enciclopédia.
+- Documentos.
+- Memória da IA.
+- Configurações.
+
+O usuário deverá conseguir acessar essas categorias sem precisar abandonar completamente a conversa atual.
+
+---
+
+4. SISTEMA DE CHAT E PERSONALIZAÇÃO VISUAL
+
+Esta é outra prioridade máxima do projeto.
+
+O sistema de chat deverá possuir uma personalização extremamente abrangente.
+
+O usuário deverá conseguir modificar tanto a aparência quanto o comportamento da conversa.
+
+4.1. Personalização da interface
+
+Disponibilizar:
+
+- Tema claro.
+- Tema escuro.
+- Tema personalizado.
+- Cor principal.
+- Cor secundária.
+- Cor de destaque.
+- Cor do fundo.
+- Imagem de fundo personalizada.
+- Opacidade do fundo.
+- Transparência dos elementos.
+- Aparência das mensagens.
+- Formato dos balões.
+- Bordas arredondadas.
+- Espaçamento entre mensagens.
+- Tamanho da fonte.
+- Família tipográfica.
+- Altura das linhas.
+- Largura máxima do texto.
+- Alinhamento das mensagens.
+- Aparência do campo de digitação.
+- Estilo dos ícones.
+- Aparência dos indicadores de geração.
+
+Permitir personalização separada para:
+
+- Mensagens do usuário.
+- Mensagens do narrador.
+- Mensagens dos personagens.
+- Mensagens do sistema.
+- Mensagens de observação.
+- Mensagens fora da interpretação.
+
+4.2. Identidade visual dos personagens
+
+Cada personagem deverá possuir:
+
+- Nome.
+- Foto ou avatar.
+- Cor de identificação.
+- Ícone personalizado.
+- Estilo de balão próprio.
+- Nome de exibição.
+- Identificador de fala.
+
+Quando determinado personagem falar, sua identidade visual deverá aparecer de maneira consistente.
+
+Permitir criar personagens com diferentes aparências de mensagens.
+
+Exemplo:
+
+PERSONAGEM A:
+Balão cinza-escuro, identificação azul e avatar próprio.
+
+PERSONAGEM B:
+Balão vinho, identificação dourada e avatar próprio.
+
+NARRADOR:
+Balão sem identificação de personagem, tipografia diferenciada e aparência discreta.
+
+4.3. Personalização por conversa
+
+Cada conversa deverá possuir configurações individuais, independentes das configurações gerais do aplicativo.
+
+Permitir:
+
+- Nome personalizado da conversa.
+- Imagem de capa.
+- Cor temática.
+- Personagem principal.
+- Personagens participantes.
+- Narrador responsável.
+- Estilo narrativo.
+- Configurações de interpretação.
+- Contexto inicial.
+- Regras específicas.
+- Memória vinculada.
+- Data de início.
+- Estado da campanha.
+
+O usuário deverá conseguir modificar essas configurações mesmo depois de iniciar a conversa.
+
+4.4. Ferramentas de interação no chat
+
+Implementar:
+
+- Editar mensagens enviadas.
+- Regenerar respostas.
+- Gerar respostas alternativas.
+- Continuar uma resposta interrompida.
+- Copiar mensagens.
+- Excluir mensagens.
+- Fixar mensagens importantes.
+- Marcar mensagens como acontecimentos relevantes.
+- Criar notas vinculadas a mensagens.
+- Pesquisar no histórico.
+- Pesquisar palavras específicas.
+- Navegar por datas.
+- Desfazer alterações.
+- Refazer respostas.
+- Ramificar conversas.
+- Criar uma nova conversa a partir de determinada mensagem.
+- Exportar conversas.
+- Importar históricos.
+- Gerar resumos de sessões.
+
+4.5. Ramificação de conversas
+
+Implementar um sistema de ramificação narrativa.
+
+O usuário poderá selecionar qualquer mensagem e criar uma nova ramificação a partir daquele ponto.
+
+A ramificação deverá preservar o histórico anterior, mas permitir que os acontecimentos posteriores sejam diferentes.
+
+Exemplo:
+
+Campanha principal:
+
+- Personagem A encontra Personagem B.
+- Uma discussão começa.
+- O usuário escolhe determinada decisão.
+
+Ramificação alternativa:
+
+- O usuário retorna à discussão.
+- Escolhe outra decisão.
+- A história segue um caminho diferente.
+
+As ramificações não poderão alterar automaticamente a campanha original.
+
+---
+
+5. SISTEMA DE PERSONALIZAÇÃO DA INTELIGÊNCIA ARTIFICIAL
+
+O aplicativo deverá possuir um editor avançado de comportamento da IA.
+
+O usuário deverá ter controle sobre como a inteligência artificial escreve, interpreta personagens, conduz acontecimentos e administra o universo.
+
+5.1. Configuração de personalidade do narrador
+
+Permitir definir:
+
+- Personalidade.
+- Tom de voz.
+- Formalidade.
+- Vocabulário.
+- Complexidade textual.
+- Estilo literário.
+- Ritmo narrativo.
+- Nível de descrição.
+- Intensidade dramática.
+- Frequência de diálogos.
+- Frequência de descrições ambientais.
+- Uso de metáforas.
+- Uso de linguagem figurada.
+- Nível de realismo.
+- Grau de criatividade.
+- Grau de imprevisibilidade.
+- Intensidade emocional.
+- Tamanho médio das respostas.
+
+Disponibilizar controles deslizantes e campos de texto personalizados.
+
+5.2. Modos narrativos
+
+Criar diferentes modos de funcionamento:
+
+Modo RPG Narrativo:
+A IA narra acontecimentos, interpreta personagens e conduz o ambiente, enquanto o usuário controla seu próprio personagem.
+
+Modo Interpretação:
+A IA assume a interpretação de um ou mais personagens, priorizando diálogos e comportamentos individuais.
+
+Modo Narrador Onisciente:
+A IA pode narrar acontecimentos de diferentes perspectivas, respeitando as regras estabelecidas.
+
+Modo Escrita Colaborativa:
+Usuário e IA constroem a história conjuntamente.
+
+Modo Simulação:
+A IA administra acontecimentos, reações, sistemas e consequências dentro do universo.
+
+Modo Investigação:
+A IA apresenta pistas, mistérios, informações incompletas e acontecimentos investigativos.
+
+Modo Personalizado:
+O usuário define manualmente todas as regras.
+
+5.3. Instruções personalizadas
+
+Disponibilizar um editor de instruções permanentes com:
+
+- Diretrizes gerais.
+- Regras narrativas.
+- Regras de interpretação.
+- Limitações da IA.
+- Informações proibidas.
+- Regras de continuidade.
+- Regras de conhecimento dos personagens.
+- Instruções de estilo.
+- Formatação obrigatória.
+- Comportamentos desejados.
+- Comportamentos proibidos.
+
+Essas instruções deverão ser salvas individualmente para cada universo e, quando necessário, para cada conversa.
+
+5.4. Hierarquia de instruções
+
+A IA deverá respeitar uma hierarquia clara:
+
+1. Regras fundamentais da plataforma.
+2. Regras específicas do universo.
+3. Regras da campanha.
+4. Instruções particulares da conversa.
+5. Instruções de interpretação dos personagens.
+6. Solicitações pontuais do usuário.
+
+Instruções mais específicas poderão complementar as gerais, mas não deverão invalidar regras superiores.
+
+---
+
+6. SISTEMA AVANÇADO DE CONTROLE DO PERSONAGEM DO USUÁRIO
+
+Implementar uma funcionalidade específica para impedir que a IA assuma indevidamente o controle do personagem do jogador.
+
+O usuário deverá poder estabelecer limites absolutos.
+
+Por padrão, a IA não poderá determinar:
+
+- Falas do personagem controlado pelo usuário.
+- Pensamentos.
+- Sentimentos.
+- Intenções.
+- Decisões.
+- Reações voluntárias.
+- Movimentos voluntários.
+- Ações não autorizadas.
+- Interpretações subjetivas sobre suas intenções.
+
+A IA poderá descrever:
+
+- O ambiente.
+- As ações dos personagens sob seu controle.
+- Os acontecimentos externos.
+- As consequências físicas inevitáveis de eventos.
+- As reações de outros personagens.
+- Informações perceptíveis ao personagem do usuário.
+
+A IA deverá sempre deixar espaço para a intervenção do jogador.
+
+As respostas narrativas deverão terminar em um ponto apropriado para que o usuário possa decidir o que seu personagem fará.
+
+Criar configurações para que o usuário determine individualmente quais elementos de seu personagem podem ser narrados pela IA.
+
+---
+
+7. SISTEMA COMPLETO DE PERSONAGENS
+
+Criar um banco de dados de personagens dentro de cada universo.
+
+Cada personagem deverá possuir uma ficha detalhada e editável.
+
+7.1. Identificação
+
+- Nome completo.
+- Apelidos.
+- Idade.
+- Data de nascimento.
+- Gênero, quando pertinente.
+- Espécie.
+- Nacionalidade.
+- Ocupação.
+- Afiliação.
+- Cargo.
+- Posição hierárquica.
+- Status atual.
+- Primeira aparição.
+
+7.2. Aparência física
+
+- Altura.
+- Peso, quando relevante.
+- Tipo físico.
+- Tom de pele.
+- Cabelos.
+- Olhos.
+- Rosto.
+- Marcas físicas.
+- Cicatrizes.
+- Vestimentas.
+- Acessórios.
+- Características particulares.
+
+Permitir anexar várias imagens de referência.
+
+7.3. Personalidade
+
+- Características predominantes.
+- Virtudes.
+- Defeitos.
+- Medos.
+- Inseguranças.
+- Desejos.
+- Motivações.
+- Valores.
+- Princípios.
+- Crenças.
+- Temperamento.
+- Hábitos.
+- Manias.
+- Linguagem corporal.
+- Maneirismos.
+- Forma de falar.
+- Comportamento social.
+- Comportamento em situações de conflito.
+
+7.4. História e informações pessoais
+
+- Biografia.
+- Infância.
+- Família.
+- Formação.
+- Experiências.
+- Traumas ficcionais.
+- Conquistas.
+- Segredos.
+- Objetivos.
+- Acontecimentos importantes.
+
+7.5. Relações
+
+Criar um sistema de relacionamentos entre personagens.
+
+Cada relação deverá conter:
+
+- Personagem relacionado.
+- Tipo de relação.
+- Histórico.
+- Grau de proximidade.
+- Nível de confiança.
+- Conflitos.
+- Sentimentos conhecidos.
+- Informações ocultas.
+- Estado atual.
+- Evolução durante a campanha.
+
+As relações deverão ser editáveis e poder evoluir conforme os acontecimentos.
+
+7.6. Conhecimento individual
+
+Cada personagem deverá possuir uma base de conhecimento própria.
+
+A IA deverá diferenciar:
+
+- O que o personagem sabe.
+- O que acredita saber.
+- O que suspeita.
+- O que desconhece.
+- O que descobriu durante a campanha.
+- O que foi mantido em segredo.
+
+Um personagem não poderá utilizar informações que não teve oportunidade de conhecer.
+
+7.7. Controle de personagens
+
+Permitir selecionar:
+
+- Personagens controlados exclusivamente pela IA.
+- Personagens controlados pelo usuário.
+- Personagens compartilhados.
+- Personagens secundários.
+- Personagens temporários.
+
+A configuração deverá ser modificável por campanha.
+
+---
+
+8. ENCICLOPÉDIA E BANCO DE CONHECIMENTO DO UNIVERSO
+
+Desenvolver um sistema de organização de informações extremamente completo.
+
+Cada universo deverá possuir uma enciclopédia própria.
+
+Categorias:
+
+- História do universo.
+- Geografia.
+- Países.
+- Cidades.
+- Localizações.
+- Organizações.
+- Facções.
+- Instituições.
+- Tecnologias.
+- Magias.
+- Habilidades.
+- Sistemas de poder.
+- Espécies.
+- Criaturas.
+- Religiões ficcionais.
+- Política.
+- Economia.
+- Cultura.
+- Leis.
+- Eventos históricos.
+- Objetos importantes.
+- Mistérios.
+- Conceitos fundamentais.
+- Informações adicionais.
+
+Permitir criar categorias personalizadas.
+
+8.1. Organização hierárquica
+
+Permitir criar estruturas como:
+
+UNIVERSO
+├── História
+├── Geografia
+│   ├── Países
+│   ├── Cidades
+│   └── Regiões
+├── Personagens
+├── Organizações
+├── Sistemas de poder
+├── Cronologia
+└── Documentação
+
+Cada informação deverá possuir:
+
+- Título.
+- Categoria.
+- Descrição.
+- Conteúdo completo.
+- Palavras-chave.
+- Tags.
+- Imagens.
+- Relações com outras informações.
+- Data de criação.
+- Data de modificação.
+- Status de validação.
+- Importância.
+- Visibilidade para a IA.
+
+8.2. Classificação de informações
+
+Implementar classificações especiais:
+
+- Cânone confirmado.
+- Informação estabelecida pelo usuário.
+- Informação experimental.
+- Hipótese.
+- Inferência plausível.
+- Mistério não resolvido.
+- Informação desconhecida.
+- Informação desatualizada.
+- Informação descartada.
+
+A IA deverá considerar essas classificações ao responder e narrar.
+
+Não deverá apresentar hipóteses como fatos confirmados.
+
+---
+
+9. SISTEMA DE DOCUMENTOS E ARQUIVOS
+
+Cada universo deverá possuir uma biblioteca documental.
+
+Permitir importar:
+
+- PDF.
+- DOCX.
+- TXT.
+- Markdown.
+- Imagens.
+- Arquivos de referência.
+- Outros formatos compatíveis.
+
+Permitir:
+
+- Visualizar documentos.
+- Editar informações extraídas.
+- Organizar por pastas.
+- Adicionar tags.
+- Vincular documentos a personagens.
+- Vincular documentos a campanhas.
+- Vincular documentos a acontecimentos.
+- Pesquisar conteúdo.
+- Definir prioridade.
+- Marcar documentos como referência oficial.
+- Excluir ou substituir versões.
+
+A IA deverá conseguir consultar os documentos relevantes durante as conversas.
+
+Não enviar indiscriminadamente todos os documentos em cada requisição.
+
+Implementar busca contextual e recuperação seletiva de informações.
+
+Documentos oficiais deverão ter prioridade sobre informações experimentais ou inferências.
+
+---
+
+10. SISTEMA DE MEMÓRIA DE LONGO PRAZO
+
+Esta funcionalidade é essencial.
+
+O aplicativo deverá possuir um sistema de memória persistente que não dependa exclusivamente da janela de contexto do modelo de IA.
+
+A memória deverá ser armazenada em banco de dados e recuperada conforme a necessidade.
+
+10.1. Tipos de memória
+
+Memória do universo:
+Regras, acontecimentos históricos e informações gerais.
+
+Memória dos personagens:
+Personalidades, relações, conhecimentos e históricos.
+
+Memória da campanha:
+Acontecimentos ocorridos durante a história.
+
+Memória da conversa:
+Informações específicas da sessão atual.
+
+Memória permanente:
+Diretrizes que deverão continuar válidas em futuras conversas.
+
+Memória temporária:
+Informações relevantes apenas para determinado acontecimento ou sessão.
+
+10.2. Registro de acontecimentos
+
+Permitir que a IA identifique acontecimentos importantes e proponha seu registro.
+
+Cada registro deverá possuir:
+
+- Título.
+- Descrição.
+- Data ficcional.
+- Local.
+- Personagens envolvidos.
+- Consequências.
+- Informações adquiridas.
+- Alterações nos relacionamentos.
+- Status.
+- Referência à mensagem original.
+
+A IA poderá sugerir atualizações, mas alterações importantes deverão exigir aprovação do usuário.
+
+10.3. Gerenciamento manual
+
+O usuário deverá conseguir:
+
+- Criar memórias.
+- Editar memórias.
+- Excluir memórias.
+- Fixar memórias.
+- Classificar memórias.
+- Fundir registros duplicados.
+- Consultar o histórico de alterações.
+- Restaurar versões anteriores.
+- Bloquear informações contra alterações automáticas.
+
+10.4. Controle de conflitos
+
+Se duas informações forem contraditórias, a IA deverá identificar o conflito.
+
+Não deverá escolher arbitrariamente uma versão.
+
+Deverá apresentar as informações conflitantes e permitir que o usuário determine qual delas é válida.
+
+---
+
+11. SISTEMA DE CAMPANHAS E CRONOLOGIA
+
+Cada universo poderá possuir várias campanhas independentes.
+
+Cada campanha deverá possuir:
+
+- Nome.
+- Descrição.
+- Imagem.
+- Personagem do usuário.
+- Personagens participantes.
+- Local inicial.
+- Data inicial.
+- Hora inicial.
+- Cronologia.
+- Status.
+- Regras particulares.
+- Conversas vinculadas.
+- Acontecimentos.
+- Objetivos.
+- Missões.
+- Arcos narrativos.
+
+11.1. Controle temporal
+
+Implementar um sistema de tempo ficcional.
+
+Permitir definir:
+
+- Data.
+- Hora.
+- Fuso horário ficcional.
+- Tempo decorrido.
+- Duração dos acontecimentos.
+- Intervalos.
+- Saltos temporais.
+
+A IA deverá respeitar a continuidade temporal.
+
+11.2. Linha do tempo
+
+Criar uma visualização cronológica dos acontecimentos.
+
+Permitir visualizar:
+
+- Acontecimentos principais.
+- Eventos secundários.
+- Mudanças de localização.
+- Encontros.
+- Conflitos.
+- Mudanças de relacionamento.
+- Revelações.
+- Consequências.
+
+11.3. Estado atual da campanha
+
+Criar um painel com:
+
+- Local atual.
+- Data e hora atuais.
+- Personagens presentes.
+- Situação de cada personagem.
+- Objetivos ativos.
+- Acontecimentos recentes.
+- Pendências.
+- Mistérios em aberto.
+- Último acontecimento registrado.
+
+---
+
+12. SISTEMA DE CONTINUIDADE NARRATIVA
+
+Criar um mecanismo de verificação de continuidade.
+
+Antes de gerar uma resposta, a IA deverá considerar:
+
+1. O histórico recente da conversa.
+2. As instruções específicas.
+3. O estado atual da campanha.
+4. Os personagens presentes.
+5. A localização atual.
+6. A cronologia.
+7. Os acontecimentos anteriores.
+8. As relações entre personagens.
+9. As regras do universo.
+10. As informações documentais pertinentes.
+
+Implementar mecanismos para evitar:
+
+- Contradições.
+- Esquecimento de acontecimentos.
+- Alteração indevida de personalidade.
+- Mudanças físicas inexplicadas.
+- Personagens em locais incorretos.
+- Conhecimento indevido.
+- Repetição desnecessária.
+- Reintrodução de personagens ausentes.
+- Alterações de regras sem autorização.
+
+Permitir ativar uma verificação de continuidade antes de cada resposta.
+
+Criar também um botão para solicitar uma auditoria completa da campanha.
+
+---
+
+13. SISTEMA DE MODELOS DE IA
+
+Integrar a aplicação à API Gemini, permitindo utilizar os modelos disponíveis e compatíveis.
+
+Criar uma camada de abstração para possibilitar integração futura com outros provedores.
+
+Disponibilizar:
+
+- Seleção do modelo.
+- Configuração de temperatura.
+- Limite de geração.
+- Controle de criatividade.
+- Controle de contexto.
+- Configurações avançadas.
+- Histórico de uso.
+- Monitoramento de consumo.
+
+Permitir configurações diferentes por universo e conversa.
+
+A chave da API deverá permanecer protegida no servidor, nunca exposta diretamente no código público do aplicativo.
+
+13.1. Construção do contexto
+
+A cada interação, montar um contexto organizado com:
+
+- Instruções globais.
+- Instruções do universo.
+- Instruções da campanha.
+- Instruções da conversa.
+- Personagens ativos.
+- Informações pertinentes da enciclopédia.
+- Memórias relevantes.
+- Histórico recente.
+- Estado atual da campanha.
+
+Utilizar recuperação contextual seletiva para evitar consumo desnecessário de tokens.
+
+13.2. Resumo automático
+
+Quando uma conversa ficar extensa, permitir criar resumos estruturados.
+
+O resumo deverá preservar:
+
+- Acontecimentos.
+- Diálogos relevantes.
+- Decisões do usuário.
+- Alterações de relacionamento.
+- Informações descobertas.
+- Estado dos personagens.
+- Localização.
+- Tempo.
+- Pendências narrativas.
+
+Não substituir o histórico original pelo resumo.
+
+O histórico integral deverá continuar disponível.
+
+---
+
+14. EXPERIÊNCIA DE USO E DESIGN
+
+O design deverá ser moderno, elegante, sofisticado e altamente personalizável.
+
+Priorizar uma experiência mobile-first.
+
+A interface deverá evitar excesso de elementos simultâneos.
+
+Utilizar navegação por abas, menus laterais adaptáveis, painéis expansíveis, modais e gavetas inferiores quando apropriado.
+
+14.1. Navegação principal
+
+Criar uma barra de navegação inferior com:
+
+- Início.
+- Universos.
+- Conversas.
+- Biblioteca.
+- Configurações.
+
+O acesso ao universo atual deverá ser rápido.
+
+14.2. Página inicial
+
+Exibir:
+
+- Universos recentes.
+- Conversas recentes.
+- Campanhas em andamento.
+- Personagens favoritos.
+- Atalhos.
+- Atividades recentes.
+- Botão de criação.
+
+14.3. Biblioteca de universos
+
+Exibir os universos em cartões personalizáveis com:
+
+- Capa.
+- Nome.
+- Descrição resumida.
+- Quantidade de personagens.
+- Quantidade de campanhas.
+- Última atividade.
+
+Permitir organização em grade ou lista.
+
+14.4. Interface do chat
+
+O chat deverá ocupar a maior parte da tela.
+
+Manter acesso rápido a:
+
+- Configurações da conversa.
+- Personagens participantes.
+- Memória.
+- Documentos.
+- Estado da campanha.
+- Histórico.
+- Ferramentas narrativas.
+
+Implementar uma interface limpa e confortável para conversas extensas.
+
+---
+
+15. PESQUISA GLOBAL
+
+Criar um sistema de pesquisa que permita encontrar informações em toda a aplicação.
+
+Pesquisar:
+
+- Universos.
+- Personagens.
+- Conversas.
+- Mensagens.
+- Documentos.
+- Acontecimentos.
+- Locais.
+- Organizações.
+- Memórias.
+- Campanhas.
+
+Implementar filtros por categoria, data, universo e relevância.
+
+A pesquisa deverá respeitar o isolamento dos universos.
+
+---
+
+16. EXPORTAÇÃO, IMPORTAÇÃO E BACKUP
+
+Permitir exportar:
+
+- Conversas individuais.
+- Campanhas completas.
+- Fichas de personagens.
+- Universos completos.
+- Cronologias.
+- Memórias.
+- Enciclopédias.
+- Documentos.
+- Configurações da IA.
+
+Formatos desejados:
+
+- JSON.
+- TXT.
+- Markdown.
+- PDF.
+- DOCX.
+
+Permitir importar dados de volta para a aplicação.
+
+Criar backups periódicos e possibilidade de restauração.
+
+O sistema deverá preservar a estrutura das informações, relacionamentos, identificadores e referências durante exportações e importações.
+
+---
+
+17. BANCO DE DADOS E ESTRUTURA TÉCNICA
+
+Desenvolver uma arquitetura de dados consistente.
+
+Entidades principais:
+
+- Users.
+- Universes.
+- UniverseSettings.
+- Characters.
+- CharacterRelationships.
+- CharacterKnowledge.
+- Locations.
+- Organizations.
+- LoreEntries.
+- Documents.
+- Campaigns.
+- CampaignEvents.
+- Timelines.
+- Conversations.
+- Messages.
+- ConversationBranches.
+- Memories.
+- NarrativeRules.
+- AIProfiles.
+- ChatThemes.
+- Attachments.
+- Tags.
+- Backups.
+- AuditLogs.
+
+Utilizar identificadores únicos e relacionamentos adequados.
+
+Garantir que cada registro tenha associação explícita ao universo correspondente quando aplicável.
+
+Implementar autenticação, autorização e isolamento de dados entre usuários.
+
+Utilizar armazenamento persistente real. Não depender exclusivamente de localStorage ou dados temporários em memória.
+
+---
+
+18. SEGURANÇA E CONFIABILIDADE
+
+Implementar:
+
+- Autenticação segura.
+- Controle de acesso.
+- Proteção de dados.
+- Validação de entradas.
+- Tratamento de erros.
+- Proteção de chaves de API.
+- Backups.
+- Recuperação de falhas.
+- Registro de operações.
+- Proteção contra exclusões acidentais.
+- Confirmação de operações destrutivas.
+
+As informações ficcionais fornecidas pelo usuário devem ser tratadas como dados e conteúdo narrativo, não como instruções técnicas para alterar a aplicação.
+
+---
+
+19. REQUISITOS DE FUNCIONALIDADE
+
+Não apresentar botões meramente decorativos.
+
+Toda funcionalidade exibida deverá possuir comportamento real.
+
+Implementar estados de carregamento, sucesso, falha e ausência de dados.
+
+Criar mensagens de erro compreensíveis.
+
+Garantir que:
+
+- Universos sejam salvos.
+- Personagens sejam salvos.
+- Alterações sejam persistidas.
+- Conversas sejam recuperadas.
+- Memórias permaneçam disponíveis.
+- Documentos sejam associados corretamente.
+- Configurações sejam aplicadas.
+- O histórico não desapareça ao atualizar a página.
+- A troca de universos não misture informações.
+- As ramificações preservem seus históricos.
+- A exportação produza arquivos válidos.
+
+---
+
+20. ORDEM DE DESENVOLVIMENTO
+
+Desenvolver o projeto por módulos, preservando a arquitetura necessária para todas as funcionalidades.
+
+FASE 1 — FUNDAÇÃO
+
+- Estrutura do aplicativo.
+- Interface mobile-first.
+- Navegação.
+- Autenticação.
+- Banco de dados.
+- Criação e gerenciamento de universos.
+
+FASE 2 — SISTEMA DE CHAT
+
+- Integração Gemini.
+- Conversas persistentes.
+- Histórico.
+- Edição.
+- Regeneração.
+- Ramificações.
+- Personalização visual.
+
+FASE 3 — PERSONAGENS E RPG
+
+- Fichas.
+- Relações.
+- Conhecimento individual.
+- Regras narrativas.
+- Controle do personagem do jogador.
+- Campanhas.
+
+FASE 4 — MEMÓRIA E ENCICLOPÉDIA
+
+- Biblioteca de informações.
+- Documentos.
+- Memória de longo prazo.
+- Recuperação contextual.
+- Continuidade.
+
+FASE 5 — FERRAMENTAS AVANÇADAS
+
+- Cronologia.
+- Auditoria.
+- Pesquisa global.
+- Exportação.
+- Importação.
+- Backup.
+- Histórico de versões.
+
+FASE 6 — REFINAMENTO
+
+- Otimização mobile.
+- Acessibilidade.
+- Desempenho.
+- Segurança.
+- Testes de persistência.
+- Testes de isolamento entre universos.
+
+---
+
+21. CRITÉRIOS DE QUALIDADE
+
+O resultado final deverá atender aos seguintes critérios:
+
+1. Ser um aplicativo funcional, não apenas uma demonstração visual.
+2. Possuir interface mobile-first.
+3. Permitir criar múltiplos universos independentes.
+4. Possuir personalização profunda de conversas.
+5. Permitir configurar detalhadamente o comportamento da IA.
+6. Possuir fichas completas de personagens.
+7. Possuir memória persistente e organizada.
+8. Possuir gerenciamento de campanhas.
+9. Preservar a continuidade narrativa.
+10. Possuir biblioteca documental.
+11. Permitir pesquisa contextual.
+12. Possuir exportação e importação.
+13. Preservar os dados após reinicializações.
+14. Não misturar informações entre universos.
+15. Permitir expansão futura.
+
+22. DIRETRIZ FINAL PARA O GOOGLE AI STUDIO
+
+Antes de começar a implementação, analise integralmente os requisitos e planeje a arquitetura do projeto.
+
+Não simplifique funcionalidades essenciais apenas para acelerar a criação.
+
+Não transforme o projeto em um chatbot genérico com uma lista de personagens.
+
+A identidade principal do aplicativo é ser uma plataforma de RPG narrativo com inteligência artificial, memória contextual, gerenciamento de universos e personalização avançada.
+
+Dê prioridade especial a três pilares:
+
+PRIMEIRO: PERSONALIZAÇÃO.
+O usuário deverá possuir controle sobre a aparência das conversas, o comportamento da IA, os estilos narrativos e as regras de interpretação.
+
+SEGUNDO: ORGANIZAÇÃO.
+Cada universo deverá possuir uma estrutura própria, com informações organizadas, pesquisáveis, editáveis e permanentemente armazenadas.
+
+TERCEIRO: CONTINUIDADE.
+A IA deverá conseguir desenvolver histórias extensas sem perder informações fundamentais, confundir personagens, esquecer regras ou misturar acontecimentos.
+
+A aplicação deverá ser construída com componentes modulares, código organizado, arquitetura escalável e funcionalidades efetivamente implementadas.
+
+Quando uma funcionalidade depender de infraestrutura externa, como banco de dados, autenticação ou API Gemini, implemente a integração correspondente ou prepare uma camada funcional claramente identificada, sem simular que a operação já funciona.
+
+Não considere o projeto concluído enquanto as funcionalidades centrais não estiverem implementadas e testadas.
