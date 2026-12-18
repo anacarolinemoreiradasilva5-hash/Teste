@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Dices,
   Download,
   Edit3,
   FileText,
@@ -26,6 +27,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Square,
   StickyNote,
   Swords,
   Trash2,
@@ -74,6 +76,7 @@ import {
 import { makeId } from '../lib/firestoreService';
 import { exportContent, ExportFormat } from '../lib/exportImport';
 import { ChatThemeDrawer } from './ChatThemeDrawer';
+import { FormattedMessage } from './FormattedMessage';
 
 interface ChatViewProps {
   uid: string;
@@ -106,8 +109,10 @@ interface ChatViewProps {
   onSaveEvent: (evt: CampaignEvent, isNew: boolean) => Promise<void>;
   onSaveThemePreset: (name: string, config: ChatThemeConfig) => Promise<void>;
   onRecordAudit: (action: string, model: string, summary: string, estimatedTokens: number) => Promise<void>;
+  onNotify?: (type: 'success' | 'info' | 'warning' | 'error', message: string) => void;
   initialDraftPrompt?: string;
   onClearInitialDraftPrompt?: () => void;
+  globalTheme?: 'obsidian-violet' | 'light-grimoire';
 }
 
 interface UndoAction {
@@ -147,8 +152,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSaveEvent,
   onSaveThemePreset,
   onRecordAudit,
+  onNotify,
   initialDraftPrompt,
   onClearInitialDraftPrompt,
+  globalTheme = 'obsidian-violet',
 }) => {
   const [input, setInput] = useState('');
   const [inputRole, setInputRole] = useState<MessageRoleType>('user');
@@ -196,8 +203,39 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [extractedMem, setExtractedMem] = useState<ExtractedMemoriesResult | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('md');
+  const [memoryFilterTerm, setMemoryFilterTerm] = useState('');
+  const [showDiceStrip, setShowDiceStrip] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const streamingTextRef = useRef<string>('');
+
+  const insertFormat = (prefix: string, suffix = '') => {
+    const el = composerRef.current;
+    if (!el) {
+      setInput((prev) => `${prev}${prefix}${suffix}`);
+      return;
+    }
+    const start = el.selectionStart ?? input.length;
+    const end = el.selectionEnd ?? input.length;
+    const selected = input.slice(start, end);
+    const next = `${input.slice(0, start)}${prefix}${selected}${suffix}${input.slice(end)}`;
+    setInput(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const caret = start + prefix.length + selected.length;
+      el.setSelectionRange(caret, caret);
+    });
+  };
+
+  const rollDie = (sides: number) => {
+    const value = Math.floor(Math.random() * sides) + 1;
+    const tag = `[Rolagem 1d${sides} = ${value}]`;
+    setInput((prev) => (prev.trim() ? `${prev.trim()} ${tag}` : tag));
+    onNotify?.('info', `Você rolou 1d${sides} e tirou ${value}.`);
+    composerRef.current?.focus();
+  };
 
   useEffect(() => {
     if (activeConversation?.modelOverride) {
@@ -383,6 +421,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const systemInstruction = buildSystemPrompt(text);
       const historyTurns = toHistoryTurns(visibleBranchMessages);
 
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      streamingTextRef.current = '';
+
       const response = await streamChatReply(
         {
           provider: settings.aiProvider || 'gemini',
@@ -395,9 +437,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
           userMessage: `[${speakerName} | ${inputRole}]: ${text}`,
         },
         {
-          onDelta: (chunk) => setStreamingText((prev) => prev + chunk),
+          onDelta: (chunk) => {
+            streamingTextRef.current += chunk;
+            setStreamingText((prev) => prev + chunk);
+          },
           onThought: (chunk) => setStreamingThought((prev) => prev + chunk),
-        }
+        },
+        controller.signal
       );
 
       // Detecta se um personagem específico iniciou a fala ou usa Narrador
@@ -436,11 +482,48 @@ export const ChatView: React.FC<ChatViewProps> = ({
         response.estimatedTokens
       );
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : String(err));
+      const isAbort =
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError');
+      if (isAbort) {
+        const partial = streamingTextRef.current.trim();
+        if (partial && activeConversation) {
+          await onSaveMessage(
+            {
+              id: makeId('msg'),
+              ownerId: uid,
+              universeId: universe.id,
+              conversationId: activeConversation.id,
+              branchId: activeConversation.activeBranchId,
+              sequence: nextSeq + 1,
+              roleType: 'narrator',
+              speakerName: 'Narrador',
+              content: partial,
+              alternatives: [partial],
+              activeAlternativeIndex: 0,
+              pinned: false,
+              isImportantEvent: false,
+              modelUsed: `${selectedModel} (interrompida)`,
+            },
+            true
+          );
+        }
+        onNotify?.('info', 'Geração interrompida pelo usuário.');
+      } else {
+        setChatError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
+      abortControllerRef.current = null;
+      streamingTextRef.current = '';
       setSending(false);
       setStreamingText('');
       setStreamingThought('');
+    }
+  };
+
+  const handleStopGeneration = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
     }
   };
 
@@ -755,16 +838,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <p className="text-sm text-[var(--text-secondary)]">
           Crie uma nova sessão de RPG narrativo para interagir com seus personagens e memórias deste universo.
         </p>
-        <div className="flex justify-center gap-3">
+        <div className="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() => onCreateConversation()}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[46px] px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Iniciar Nova Conversa</span>
           </button>
-          <label className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] text-sm font-medium inline-flex items-center gap-2 cursor-pointer">
+          <label className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer">
             <Upload className="w-4 h-4 text-violet-400" />
             <span>Importar Histórico</span>
             <input
@@ -782,10 +865,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
     );
   }
 
+  const isLightMode = globalTheme === 'light-grimoire';
+  const defaultDarkBgs = new Set(['#09080e', '#0a0712', '#0b0816', '#0e0b1a']);
+  const effectiveCanvasBg =
+    isLightMode && defaultDarkBgs.has((theme.backgroundColor || '').toLowerCase())
+      ? '#F7F5FC'
+      : theme.backgroundColor;
+
   return (
     <div
-      className="relative flex flex-col h-[calc(100vh-116px)] lg:h-[calc(100vh-56px)] overflow-hidden"
-      style={{ backgroundColor: theme.backgroundColor }}
+      className="relative flex flex-col h-[calc(100dvh-56px-76px-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-56px)] overflow-hidden transition-colors"
+      style={{ backgroundColor: effectiveCanvasBg }}
     >
       {/* Imagem de fundo personalizada com opacidade */}
       {theme.backgroundImage && (
@@ -798,17 +888,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
         />
       )}
 
-      {/* Barra Superior Compacta do Chat */}
-      <div className="relative z-10 px-3 sm:px-4 py-2 border-b border-white/10 bg-black/45 backdrop-blur-md flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Barra Superior Compacta do Chat (2 linhas ergonômicas no mobile, 1 linha no desktop) */}
+      <div className="relative z-10 px-2.5 sm:px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 dark:bg-black/50 backdrop-blur-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-colors">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 w-full sm:w-auto">
           <select
             aria-label="Conversa ativa"
             value={activeConversation.id}
             onChange={(e) => onSelectConversation(e.target.value)}
-            className="max-w-[160px] sm:max-w-[230px] min-h-[38px] px-2.5 rounded-lg bg-white/10 border border-white/10 text-xs font-semibold text-white truncate"
+            className="flex-1 sm:flex-none min-w-0 sm:max-w-[230px] min-h-[40px] sm:min-h-[38px] px-2.5 rounded-xl sm:rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 border border-[var(--border-subtle)] dark:border-white/10 text-xs font-semibold text-[var(--text-primary)] dark:text-white truncate"
           >
             {conversations.map((c) => (
-              <option key={c.id} value={c.id} className="bg-[#12101C] text-white">
+              <option key={c.id} value={c.id} className="bg-[var(--bg-surface)] text-[var(--text-primary)] dark:bg-[#12101C] dark:text-white">
                 {c.title}
               </option>
             ))}
@@ -818,13 +908,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
             aria-label="Ramificação ativa"
             value={activeConversation.activeBranchId}
             onChange={(e) => onSwitchBranch(e.target.value)}
-            className="max-w-[130px] min-h-[38px] px-2 rounded-lg bg-violet-500/20 border border-violet-400/30 text-xs text-violet-200 truncate"
+            className="max-w-[112px] sm:max-w-[138px] min-h-[40px] sm:min-h-[38px] px-2 rounded-xl sm:rounded-lg bg-[var(--accent-soft)] dark:bg-violet-500/20 border border-violet-500/35 dark:border-violet-400/30 text-xs text-[var(--accent-lavender)] dark:text-violet-200 truncate shrink-0"
           >
             {branches.length === 0 ? (
               <option value={activeConversation.activeBranchId}>Linha Principal</option>
             ) : (
               branches.map((b) => (
-                <option key={b.id} value={b.id} className="bg-[#12101C] text-white">
+                <option key={b.id} value={b.id} className="bg-[var(--bg-surface)] text-[var(--text-primary)] dark:bg-[#12101C] dark:text-white">
                   {b.name}
                 </option>
               ))
@@ -834,61 +924,50 @@ export const ChatView: React.FC<ChatViewProps> = ({
           <button
             type="button"
             title="Nova conversa"
+            aria-label="Nova conversa"
             onClick={() => onCreateConversation()}
-            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-xl sm:rounded-lg bg-[#8B3DFF] sm:bg-[var(--accent-soft)] sm:dark:bg-white/10 hover:bg-[#7A2CF0] text-white sm:text-[var(--accent-lavender)] sm:dark:text-white sm:hover:text-white cursor-pointer shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            title="Estado da campanha"
-            onClick={() => setSideInspector(sideInspector === 'campaign' ? null : 'campaign')}
-            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg cursor-pointer ${
-              sideInspector === 'campaign' ? 'bg-violet-600 text-white' : 'text-slate-200 hover:bg-white/10'
-            }`}
-          >
-            <Swords className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Personagens participantes"
-            onClick={() => setSideInspector(sideInspector === 'characters' ? null : 'characters')}
-            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg cursor-pointer ${
-              sideInspector === 'characters' ? 'bg-violet-600 text-white' : 'text-slate-200 hover:bg-white/10'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Memórias e Documentos"
-            onClick={() => setSideInspector(sideInspector === 'memories' ? null : 'memories')}
-            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg cursor-pointer ${
-              sideInspector === 'memories' ? 'bg-violet-600 text-white' : 'text-slate-200 hover:bg-white/10'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Histórico, pesquisa e exportação"
-            onClick={() => setSideInspector(sideInspector === 'history' ? null : 'history')}
-            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg cursor-pointer ${
-              sideInspector === 'history' ? 'bg-violet-600 text-white' : 'text-slate-200 hover:bg-white/10'
-            }`}
-          >
-            <Search className="w-4 h-4" />
-          </button>
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 -mx-0.5 px-0.5">
+          {[
+            { id: 'campaign' as const, label: 'Campanha', icon: Swords },
+            { id: 'characters' as const, label: 'Elenco', icon: Users },
+            { id: 'memories' as const, label: 'Memória', icon: Layers },
+            { id: 'history' as const, label: 'Buscar', icon: Search },
+          ].map((btn) => {
+            const Icon = btn.icon;
+            const active = sideInspector === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                title={btn.label}
+                aria-label={btn.label}
+                onClick={() => setSideInspector(active ? null : btn.id)}
+                className={`min-h-[38px] px-2.5 sm:px-0 sm:min-w-[38px] flex items-center justify-center gap-1.5 rounded-xl sm:rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-[var(--bg-surface-alt)]/70 sm:bg-transparent dark:bg-white/5 sm:dark:bg-transparent text-[var(--text-primary)] dark:text-slate-200 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/10'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="sm:hidden">{btn.label}</span>
+              </button>
+            );
+          })}
           <button
             type="button"
             title="Personalização visual do chat"
+            aria-label="Personalização visual do chat"
             onClick={() => setThemeDrawerOpen(true)}
-            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-violet-300 hover:bg-white/10 cursor-pointer"
+            className="min-h-[38px] px-2.5 sm:px-0 sm:min-w-[38px] flex items-center justify-center gap-1.5 rounded-xl sm:rounded-lg bg-[var(--accent-soft)] sm:bg-transparent dark:bg-violet-500/15 sm:dark:bg-transparent text-[11px] font-medium text-[var(--accent-lavender)] dark:text-violet-300 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/10 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Palette className="w-4 h-4" />
+            <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden">Tema</span>
           </button>
         </div>
       </div>
@@ -911,18 +990,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 : undefined;
               const roleStyle = theme.roleStyles[msg.roleType] || theme.roleStyles.narrator;
 
-              const bg = speakerChar
+              const rawBg = speakerChar
                 ? speakerChar.visualIdentity.bubbleBg
                 : roleStyle.bg;
-              const textColor = speakerChar
+              const rawText = speakerChar
                 ? speakerChar.visualIdentity.bubbleText
                 : roleStyle.text;
-              const borderColor = speakerChar
+              const rawBorder = speakerChar
                 ? speakerChar.visualIdentity.bubbleBorder
                 : roleStyle.border;
+              const isDefaultDarkBubble =
+                isLightMode &&
+                msg.roleType !== 'user' &&
+                !speakerChar &&
+                ['#161226', '#130e24', '#161324', '#12101c', '#1a152e', '#1c1630'].includes(
+                  (rawBg || '').toLowerCase()
+                );
+
+              const bg = isDefaultDarkBubble ? '#FFFFFF' : rawBg;
+              const textColor = isDefaultDarkBubble ? '#141024' : rawText;
+              const borderColor = isDefaultDarkBubble ? 'rgba(20, 16, 36, 0.12)' : rawBorder;
               const accent = speakerChar
                 ? speakerChar.visualIdentity.accentColor
-                : theme.accentColor;
+                : isLightMode && theme.accentColor.toLowerCase() === '#b48cff'
+                  ? '#7C3AED'
+                  : theme.accentColor;
 
               const alignClass =
                 roleStyle.align === 'right'
@@ -942,7 +1034,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               const altIdx = msg.activeAlternativeIndex ?? 0;
 
               return (
-                <div key={msg.id} className={`flex flex-col max-w-[92%] sm:max-w-[85%] ${alignClass}`}>
+                <div key={msg.id} className={`flex flex-col max-w-[95%] sm:max-w-[85%] ${alignClass}`}>
                   {/* Identidade de Fala */}
                   {msg.roleType !== 'narrator' && (
                     <div className="flex items-center gap-2 mb-1 px-1">
@@ -1021,7 +1113,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                      <FormattedMessage text={msg.content} accentColor={accent} />
                     )}
 
                     {msg.note && (
@@ -1085,24 +1177,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1">
-                        {/* Botão direto de Ramificar (conforme preferência do usuário!) */}
+                      <div className="flex items-center gap-0.5 sm:gap-1">
+                        {/* Botão direto de Ramificar */}
                         <button
                           type="button"
                           title="Ramificar história a partir desta mensagem"
+                          aria-label="Ramificar história"
                           onClick={() => {
                             setBranchModalMsg(msg);
                             setBranchName(`Ramificação #${msg.sequence}`);
                           }}
-                          className="p-1.5 rounded-lg hover:bg-white/10 text-violet-300 cursor-pointer"
+                          className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg hover:bg-white/10 text-violet-300 cursor-pointer"
                         >
                           <GitBranch className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           title="Mais ações da mensagem"
+                          aria-label="Mais ações"
                           onClick={() => setOpenMenuId(openMenuId === msg.id ? null : msg.id)}
-                          className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                          className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
                         >
                           <MoreVertical className="w-3.5 h-3.5" />
                         </button>
@@ -1111,7 +1205,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
                     {/* Menu de Ações da Mensagem */}
                     {openMenuId === msg.id && (
-                      <div className="mt-2 p-2 rounded-xl border border-violet-500/30 bg-[#0F0D18] text-xs grid grid-cols-2 sm:grid-cols-3 gap-1.5 shadow-xl">
+                      <div className="mt-2 p-2 rounded-xl border border-violet-500/30 bg-[var(--bg-surface)] text-[var(--text-primary)] dark:bg-[#0F0D18] dark:text-slate-100 text-xs grid grid-cols-2 sm:grid-cols-3 gap-1.5 shadow-xl">
                         <button
                           type="button"
                           onClick={() => {
@@ -1127,6 +1221,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           type="button"
                           onClick={() => {
                             navigator.clipboard.writeText(msg.content);
+                            onNotify?.('success', 'Mensagem copiada para a área de transferência.');
                             setOpenMenuId(null);
                           }}
                           className="p-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-left cursor-pointer"
@@ -1137,6 +1232,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           type="button"
                           onClick={() => {
                             onSaveMessage({ ...msg, pinned: !msg.pinned }, false);
+                            onNotify?.('info', msg.pinned ? 'Mensagem desafixada.' : 'Mensagem fixada.');
                             setOpenMenuId(null);
                           }}
                           className="p-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-left cursor-pointer"
@@ -1166,6 +1262,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                                 },
                                 true
                               );
+                              onNotify?.('success', 'Marcada como acontecimento importante.');
                             }
                             setOpenMenuId(null);
                           }}
@@ -1214,6 +1311,38 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         >
                           <ChevronRight className="w-3.5 h-3.5" /> Continuar
                         </button>
+                        {alts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetIdx = altIdx > 0 ? altIdx - 1 : alts.length - 1;
+                              onSaveMessage(
+                                { ...msg, content: alts[targetIdx], activeAlternativeIndex: targetIdx },
+                                false
+                              );
+                              onNotify?.('info', `Versão ${targetIdx + 1}/${alts.length} restaurada.`);
+                              setOpenMenuId(null);
+                            }}
+                            className="p-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-left cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Restaurar versão
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const keyword = msg.content
+                              .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+                              .split(/\s+/)
+                              .find((w) => w.length >= 5) || '';
+                            setMemoryFilterTerm(keyword);
+                            setSideInspector('memories');
+                            setOpenMenuId(null);
+                          }}
+                          className="p-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-left cursor-pointer"
+                        >
+                          <Brain className="w-3.5 h-3.5" /> Memória ligada
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1230,6 +1359,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           onClick={() => {
                             setOpenMenuId(null);
                             handleDeleteWithUndo(msg);
+                            onNotify?.('info', 'Mensagem excluída. Use Desfazer para restaurar.');
                           }}
                           className="p-2 rounded-lg hover:bg-rose-500/20 text-rose-300 flex items-center gap-1.5 text-left cursor-pointer"
                         >
@@ -1242,17 +1372,60 @@ export const ChatView: React.FC<ChatViewProps> = ({
               );
             })}
 
-            {/* Stream em tempo real */}
+            {/* Ação rápida: Continuar última resposta da IA */}
+            {!sending &&
+              filteredMessages.length > 0 &&
+              (filteredMessages[filteredMessages.length - 1].roleType === 'narrator' ||
+                filteredMessages[filteredMessages.length - 1].roleType === 'character') && (
+                <div className="mr-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleContinueMessage(filteredMessages[filteredMessages.length - 1])}
+                    className="min-h-[36px] px-3.5 rounded-xl border border-violet-500/35 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] text-[var(--accent-lavender)] hover:text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                    <span>Continuar resposta</span>
+                  </button>
+                </div>
+              )}
+
+            {/* Stream em tempo real com opção de interromper */}
             {sending && (
-              <div className="mr-auto max-w-[85%] rounded-2xl border border-violet-500/40 bg-[#141122] px-4 py-3 text-sm text-slate-100 space-y-2">
+              <div className="mr-auto max-w-[92%] sm:max-w-[85%] rounded-2xl border border-violet-500/35 bg-[var(--bg-surface)] dark:bg-[#161226] px-4 py-3 text-sm text-[var(--text-primary)] dark:text-slate-100 space-y-2 shadow-lg shadow-violet-950/15 dark:shadow-violet-950/30">
                 {streamingThought && (
-                  <p className="text-xs text-violet-300 italic border-b border-white/10 pb-1.5">
+                  <p className="text-xs text-[var(--accent-lavender)] italic border-b border-[var(--border-subtle)] pb-1.5">
                     Raciocínio: {streamingThought}
                   </p>
                 )}
-                <div className="whitespace-pre-wrap">
-                  {streamingText || 'Tecendo narrativa...'}
+                <div>
+                  {streamingText ? (
+                    <FormattedMessage
+                      text={streamingText}
+                      accentColor={isLightMode ? '#7C3AED' : '#B48CFF'}
+                    />
+                  ) : (
+                    <span className="inline-flex items-center gap-2 text-[var(--accent-lavender)]">
+                      <span>Tecendo narrativa</span>
+                      <span className="inline-flex gap-1" aria-hidden="true">
+                        <span className="w-1.5 h-1.5 rounded-full bg-violet-500 dark:bg-violet-400 animate-bounce" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-violet-500 dark:bg-violet-400 animate-bounce [animation-delay:120ms]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-violet-500 dark:bg-violet-400 animate-bounce [animation-delay:240ms]" />
+                      </span>
+                    </span>
+                  )}
                 </div>
+                {abortControllerRef.current && (
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleStopGeneration}
+                      className="min-h-[32px] px-2.5 rounded-lg border border-rose-400/40 bg-rose-500/15 hover:bg-rose-600 text-rose-200 hover:text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>Interromper geração</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1262,8 +1435,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
         {/* Painel / Gaveta Lateral de Contexto Rápido */}
         {sideInspector && (
-          <aside className="fixed inset-y-0 right-0 z-40 w-full sm:w-96 lg:static bg-[#110E1B] border-l border-violet-500/20 flex flex-col">
-            <div className="p-4 border-b border-white/10 flex items-center justify-between">
+          <aside className="chat-inspector-panel fixed inset-y-0 right-0 z-40 w-full sm:w-96 lg:static bg-[var(--bg-surface)] text-[var(--text-primary)] dark:bg-[#110E1B] dark:text-slate-100 border-l border-[var(--border-subtle)] dark:border-violet-500/20 flex flex-col">
+            <div className="p-4 border-b border-[var(--border-subtle)] dark:border-white/10 flex items-center justify-between">
               <h3 className="text-sm font-bold font-display">
                 {sideInspector === 'campaign' && 'Estado Atual da Campanha'}
                 {sideInspector === 'characters' && 'Personagens Participantes'}
@@ -1276,7 +1449,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 type="button"
                 aria-label="Fechar inspetor"
                 onClick={() => setSideInspector(null)}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1418,13 +1591,38 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   )}
 
                   <div className="space-y-2 pt-2 border-t border-white/10">
-                    <p className="font-semibold text-slate-200">Memórias Ativas ({memories.length})</p>
-                    {memories.slice(0, 8).map((m) => (
-                      <div key={m.id} className="p-2.5 rounded-lg border border-white/10 bg-black/30">
-                        <p className="font-medium text-violet-300">{m.title}</p>
-                        <p className="text-slate-300 mt-0.5">{m.content}</p>
-                      </div>
-                    ))}
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-slate-200">Memórias Ativas ({memories.length})</p>
+                      {memoryFilterTerm && (
+                        <button
+                          type="button"
+                          onClick={() => setMemoryFilterTerm('')}
+                          className="text-[11px] text-violet-300 hover:underline cursor-pointer"
+                        >
+                          Limpar filtro
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={memoryFilterTerm}
+                      onChange={(e) => setMemoryFilterTerm(e.target.value)}
+                      placeholder="Filtrar memórias relacionadas..."
+                      className="w-full min-h-[36px] px-3 rounded-lg border border-white/15 bg-black/40 text-xs text-white"
+                    />
+                    {memories
+                      .filter((m) => {
+                        const q = memoryFilterTerm.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${m.title} ${m.content} ${m.locationName || ''}`.toLowerCase().includes(q);
+                      })
+                      .slice(0, 12)
+                      .map((m) => (
+                        <div key={m.id} className="p-2.5 rounded-lg border border-white/10 bg-black/30">
+                          <p className="font-medium text-violet-300">{m.title}</p>
+                          <p className="text-slate-300 mt-0.5">{m.content}</p>
+                        </div>
+                      ))}
                   </div>
 
                   <div className="space-y-2 pt-2 border-t border-white/10">
@@ -1607,11 +1805,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Barra Rápida de Ferramentas & Campo de Digitação */}
-      <div className="relative z-10 px-3 sm:px-6 pb-3 pt-2 border-t border-white/10 bg-black/60 backdrop-blur-md space-y-2">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-1.5">
+      {/* Barra Rápida de Ferramentas & Campo de Digitação (claro & escuro + mobile) */}
+      <div className="relative z-10 px-2.5 sm:px-6 pb-2.5 pt-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 dark:bg-black/65 backdrop-blur-md space-y-1.5 sm:space-y-2 transition-colors">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 overflow-x-auto no-scrollbar py-0.5">
           {/* Seletor Rápido de Modelo / Pensamento */}
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-1 shrink-0">
             {(settings.aiProvider || 'gemini') === 'gemini' ? (
               MODEL_CATALOG.map((m) => (
                 <button
@@ -1619,84 +1817,151 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   type="button"
                   title={m.description}
                   onClick={() => setSelectedModel(m.id)}
-                  className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                     selectedModel === m.id
-                      ? 'bg-violet-600 text-white'
-                      : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                      ? 'bg-[#8B3DFF] text-white'
+                      : 'bg-[var(--bg-surface-alt)] dark:bg-white/10 text-[var(--text-secondary)] dark:text-slate-300 hover:text-[var(--text-primary)] dark:hover:bg-white/20'
                   }`}
                 >
                   {m.shortLabel}
                 </button>
               ))
             ) : (
-              <span className="min-h-[32px] px-2.5 rounded-lg bg-violet-600/30 border border-violet-400/40 text-[11px] font-medium text-violet-200 inline-flex items-center whitespace-nowrap">
+              <span className="min-h-[34px] px-2.5 rounded-lg bg-[var(--accent-soft)] border border-violet-500/35 text-[11px] font-medium text-[var(--accent-lavender)] inline-flex items-center whitespace-nowrap shrink-0">
                 {AI_PROVIDER_CATALOG.find((p) => p.id === settings.aiProvider)?.shortLabel}
                 {settings.externalModelId ? ` · ${settings.externalModelId}` : ''}
               </span>
             )}
           </div>
 
-          {/* Ferramentas Rápidas Solicitadas */}
-          <div className="flex items-center gap-1.5">
+          {/* Ferramentas Rápidas */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSideInspector(sideInspector === 'image' ? null : 'image')}
-              className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-violet-600/80 text-xs text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 hover:bg-[#8B3DFF] hover:text-white text-xs text-[var(--text-primary)] dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
             >
-              <ImageIcon className="w-3.5 h-3.5 text-violet-300" />
+              <ImageIcon className="w-3.5 h-3.5 text-[var(--accent-lavender)]" />
               <span>Cena IA</span>
             </button>
             <button
               type="button"
               onClick={handleRunAudit}
-              className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-violet-600/80 text-xs text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 hover:bg-[#8B3DFF] hover:text-white text-xs text-[var(--text-primary)] dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-violet-300" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent-lavender)]" />
               <span>Auditar</span>
             </button>
             <button
               type="button"
               onClick={handleExtractMemories}
-              className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-violet-600/80 text-xs text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 hover:bg-[#8B3DFF] hover:text-white text-xs text-[var(--text-primary)] dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
             >
-              <Brain className="w-3.5 h-3.5 text-violet-300" />
+              <Brain className="w-3.5 h-3.5 text-[var(--accent-lavender)]" />
               <span>Memória</span>
             </button>
             <button
               type="button"
               title="Desfazer última edição/exclusão"
+              aria-label="Desfazer"
               disabled={undoStack.length === 0}
               onClick={handleUndo}
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg bg-white/10 disabled:opacity-30 text-white cursor-pointer"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 disabled:opacity-30 text-[var(--text-primary)] dark:text-white cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               title="Refazer"
+              aria-label="Refazer"
               disabled={redoStack.length === 0}
               onClick={handleRedo}
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg bg-white/10 disabled:opacity-30 text-white cursor-pointer"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[var(--bg-surface-alt)] dark:bg-white/10 disabled:opacity-30 text-[var(--text-primary)] dark:text-white cursor-pointer shrink-0"
             >
               <RotateCw className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        <form onSubmit={handleSend} className="max-w-4xl mx-auto flex items-end gap-2">
+        {/* Ferramentas de Formatação Rápida & Rolador de Dados (1 linha rolável no mobile) */}
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              title="Inserir ação em itálico"
+              onClick={() => insertFormat('*', '*')}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)]/80 dark:bg-white/8 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/15 text-[11px] text-[var(--text-secondary)] dark:text-slate-300 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              *Ação*
+            </button>
+            <button
+              type="button"
+              title="Inserir negrito"
+              onClick={() => insertFormat('**', '**')}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)]/80 dark:bg-white/8 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/15 text-[11px] font-semibold text-[var(--text-secondary)] dark:text-slate-300 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              **Negrito**
+            </button>
+            <button
+              type="button"
+              title="Inserir travessão de diálogo"
+              onClick={() => insertFormat('— ')}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)]/80 dark:bg-white/8 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/15 text-[11px] text-[var(--text-secondary)] dark:text-slate-300 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              — Fala
+            </button>
+            <button
+              type="button"
+              title="Inserir citação"
+              onClick={() => insertFormat('> ')}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[var(--bg-surface-alt)]/80 dark:bg-white/8 hover:bg-[var(--bg-surface-alt)] dark:hover:bg-white/15 text-[11px] text-[var(--text-secondary)] dark:text-slate-300 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              &gt; Nota
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowDiceStrip((prev) => !prev)}
+              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
+                showDiceStrip
+                  ? 'bg-[#8B3DFF] text-white'
+                  : 'bg-[var(--accent-soft)] dark:bg-white/8 hover:bg-[#8B3DFF] hover:text-white text-[var(--accent-lavender)]'
+              }`}
+            >
+              <Dices className="w-3.5 h-3.5" />
+              <span>Dados</span>
+            </button>
+            {showDiceStrip &&
+              [4, 6, 8, 10, 12, 20].map((sides) => (
+                <button
+                  key={sides}
+                  type="button"
+                  onClick={() => rollDie(sides)}
+                  className="min-h-[32px] px-2.5 rounded-lg border border-violet-500/35 bg-[var(--accent-soft)] dark:bg-violet-500/20 hover:bg-[#8B3DFF] hover:text-white text-[11px] font-mono-tabular text-[var(--accent-lavender)] dark:text-white cursor-pointer shrink-0 transition-colors"
+                >
+                  d{sides}
+                </button>
+              ))}
+          </div>
+        </div>
+
+        <form onSubmit={handleSend} className="max-w-4xl mx-auto flex items-end gap-1.5 sm:gap-2">
           <select
             aria-label="Papel da mensagem"
             value={inputRole}
             onChange={(e) => setInputRole(e.target.value as MessageRoleType)}
-            className="min-h-[44px] px-2.5 rounded-xl border border-white/15 bg-black/50 text-xs text-slate-200 shrink-0"
+            className="min-h-[46px] max-w-[92px] sm:max-w-none px-2 sm:px-2.5 rounded-xl border border-[var(--border-subtle)] dark:border-white/15 bg-[var(--bg-canvas)] dark:bg-black/50 text-xs text-[var(--text-primary)] dark:text-slate-200 shrink-0"
           >
             <option value="user">Jogador</option>
             <option value="narrator">Narrador</option>
-            <option value="observation">Observação</option>
+            <option value="observation">Obs.</option>
             <option value="ooc">OOC</option>
           </select>
 
           <textarea
+            ref={composerRef}
             rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -1706,49 +1971,62 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 handleSend();
               }
             }}
-            placeholder="Descreva a fala ou ação do seu personagem..."
-            className={`flex-1 min-h-[44px] max-h-36 px-3.5 py-2.5 rounded-xl text-sm text-white resize-none focus:outline-none ${
+            placeholder="Fala ou ação..."
+            className={`flex-1 min-w-0 min-h-[46px] max-h-36 px-3.5 py-2.5 rounded-xl text-base sm:text-sm text-[var(--text-primary)] dark:text-white placeholder:text-[var(--text-secondary)] resize-none focus:outline-none mobile-input-no-zoom ${
               theme.inputStyle === 'minimal'
-                ? 'bg-transparent border-b border-white/25 rounded-none'
+                ? 'bg-transparent border-b border-[var(--border-subtle)] dark:border-white/25 rounded-none'
                 : theme.inputStyle === 'solid'
-                  ? 'bg-[#161324] border border-violet-500/30'
-                  : 'bg-white/10 backdrop-blur-md border border-white/15 focus:border-violet-400'
+                  ? 'bg-[var(--bg-canvas)] dark:bg-[#161324] border border-violet-500/30'
+                  : 'bg-[var(--bg-canvas)]/90 dark:bg-white/10 backdrop-blur-md border border-[var(--border-subtle)] dark:border-white/15 focus:border-[#8B3DFF]'
             }`}
           />
 
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            aria-label="Enviar mensagem"
-            className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+          {sending && abortControllerRef.current ? (
+            <button
+              type="button"
+              onClick={handleStopGeneration}
+              aria-label="Interromper geração"
+              title="Interromper geração"
+              className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <Square className="w-4 h-4 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              aria-label="Enviar mensagem"
+              className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] disabled:opacity-50 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          )}
         </form>
       </div>
 
-      {/* Modal de Ramificação */}
+      {/* Modal de Ramificação (bottom sheet no mobile, claro & escuro) */}
       {branchModalMsg && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-violet-500/30 bg-[#12101C] p-5 space-y-4">
-            <h3 className="text-base font-bold font-display text-white">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-[var(--border-subtle)] dark:border-violet-500/30 bg-[var(--bg-surface)] dark:bg-[#12101C] text-[var(--text-primary)] dark:text-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl">
+            <div className="w-10 h-1.5 rounded-full bg-[var(--border-subtle)] dark:bg-white/15 mx-auto sm:hidden" />
+            <h3 className="text-base font-bold font-display">
               Criar Ramificação Narrativa
             </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-[var(--text-secondary)] dark:text-slate-300 leading-relaxed">
               O histórico até a mensagem #{branchModalMsg.sequence} será preservado intacto. Os novos acontecimentos seguirão apenas nesta ramificação alternativa sem alterar a linha original.
             </p>
             <input
               type="text"
               value={branchName}
               onChange={(e) => setBranchName(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-white/15 bg-black/40 text-sm text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--border-subtle)] dark:border-white/15 bg-[var(--bg-canvas)] dark:bg-black/40 text-base sm:text-sm text-[var(--text-primary)] dark:text-white mobile-input-no-zoom"
               placeholder="Nome da ramificação..."
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setBranchModalMsg(null)}
-                className="min-h-[40px] px-4 rounded-xl border border-white/15 text-xs text-slate-300 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl border border-[var(--border-subtle)] dark:border-white/15 text-xs text-[var(--text-secondary)] dark:text-slate-300 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1759,7 +2037,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   await onCreateBranch(branchName.trim(), branchModalMsg);
                   setBranchModalMsg(null);
                 }}
-                className="min-h-[40px] px-4 rounded-xl bg-violet-600 text-white text-xs font-medium cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] text-white text-xs font-medium cursor-pointer"
               >
                 Ramificar Aqui
               </button>
@@ -1768,23 +2046,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      {/* Modal de Nota Vinculada */}
+      {/* Modal de Nota Vinculada (bottom sheet no mobile, claro & escuro) */}
       {noteModalMsg && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-violet-500/30 bg-[#12101C] p-5 space-y-4">
-            <h3 className="text-base font-bold font-display text-white">Nota Vinculada à Mensagem</h3>
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-[var(--border-subtle)] dark:border-violet-500/30 bg-[var(--bg-surface)] dark:bg-[#12101C] text-[var(--text-primary)] dark:text-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl">
+            <div className="w-10 h-1.5 rounded-full bg-[var(--border-subtle)] dark:bg-white/15 mx-auto sm:hidden" />
+            <h3 className="text-base font-bold font-display">Nota Vinculada à Mensagem</h3>
             <textarea
               rows={4}
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              className="w-full p-3 rounded-xl border border-white/15 bg-black/40 text-sm text-white"
+              className="w-full p-3 rounded-xl border border-[var(--border-subtle)] dark:border-white/15 bg-[var(--bg-canvas)] dark:bg-black/40 text-base sm:text-sm text-[var(--text-primary)] dark:text-white mobile-input-no-zoom"
               placeholder="Anote pistas, intenções ou lembretes desta fala..."
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNoteModalMsg(null)}
-                className="min-h-[40px] px-4 rounded-xl border border-white/15 text-xs text-slate-300 cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl border border-[var(--border-subtle)] dark:border-white/15 text-xs text-[var(--text-secondary)] dark:text-slate-300 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1794,7 +2073,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   await onSaveMessage({ ...noteModalMsg, note: noteText }, false);
                   setNoteModalMsg(null);
                 }}
-                className="min-h-[40px] px-4 rounded-xl bg-violet-600 text-white text-xs font-medium cursor-pointer"
+                className="min-h-[44px] px-4 rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] text-white text-xs font-medium cursor-pointer"
               >
                 Salvar Nota
               </button>

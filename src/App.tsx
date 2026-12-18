@@ -6,13 +6,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import {
+  ArrowRight,
+  Bell,
   BookOpen,
   Compass,
+  HelpCircle,
   Home,
+  Menu,
   MessageSquare,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
   Settings,
   Sparkles,
+  Sun,
+  Swords,
   UserCog,
+  Users,
 } from 'lucide-react';
 import { auth, testConnection } from './lib/firebase';
 import {
@@ -85,8 +97,21 @@ import { LibrarySubTab, LibraryView } from './components/LibraryView';
 import { AISettingsAndToolsView } from './components/AISettingsAndToolsView';
 import { PlayerProfilesModal } from './components/PlayerProfilesModal';
 import { VesperMark } from './components/VesperMark';
+import {
+  AppToast,
+  GlobalSearchModal,
+  HelpCenterModal,
+  MobileMoreSheet,
+  NotificationsModal,
+  QuickCreateAction,
+  QuickCreateModal,
+  ToastStack,
+} from './components/GlobalOverlays';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAWidgets';
+import { CampaignBookModal } from './components/CampaignBookModal';
 
 type AppTab = 'home' | 'universes' | 'chat' | 'library' | 'settings';
+type NavId = 'home' | 'universes' | 'chat' | 'library' | 'characters' | 'campaigns' | 'settings';
 
 const EMPTY_WORKSPACE: LoadedUniverseData = {
   settings: DEFAULT_UNIVERSE_SETTINGS,
@@ -126,6 +151,9 @@ function MainStudio() {
     open: boolean;
     campaign: Campaign | null;
   }>({ open: false, campaign: null });
+  const [bookModal, setBookModal] = useState<{ open: boolean; campaignId?: string }>({
+    open: false,
+  });
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [backups, setBackups] = useState<BackupSnapshot[]>([]);
 
@@ -140,13 +168,79 @@ function MainStudio() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingScenePrompt, setPendingScenePrompt] = useState<string>('');
 
+  // Chrome & Overlays globais (preferências de UI salvas em localStorage)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nyxis_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [toasts, setToasts] = useState<AppToast[]>([]);
+  const [toastHistory, setToastHistory] = useState<AppToast[]>([]);
+
+  const notify = useCallback((type: AppToast['type'], message: string) => {
+    const id = makeId('tst');
+    const item: AppToast = { id, type, message, createdAt: Date.now() };
+    setToasts((prev) => [item, ...prev].slice(0, 4));
+    setToastHistory((prev) => [item, ...prev].slice(0, 20));
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const autoSeededRef = useRef(false);
+
+  // Persiste estado recolhido da sidebar
+  useEffect(() => {
+    try {
+      localStorage.setItem('nyxis_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed]);
+
+  // Atalho global Ctrl+K / Cmd+K para Pesquisa Global
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Aplica tema global (.dark no <html>)
   useEffect(() => {
     const isDark = (userProfile?.globalTheme || 'obsidian-violet') === 'obsidian-violet';
     document.documentElement.classList.toggle('dark', isDark);
   }, [userProfile?.globalTheme]);
+
+  // Aplica preferências visuais salvas (densidade, fonte e animações) na montagem
+  useEffect(() => {
+    try {
+      const root = document.documentElement;
+      const density = localStorage.getItem('nyxis_ui_density');
+      root.classList.toggle('ui-density-compact', density === 'compact');
+      root.classList.toggle('ui-density-spacious', density === 'spacious');
+      root.classList.toggle('ui-font-large', localStorage.getItem('nyxis_ui_font_scale') === 'large');
+      root.classList.toggle('ui-font-serif', localStorage.getItem('nyxis_ui_serif') === '1');
+      root.classList.toggle('reduce-motion', localStorage.getItem('nyxis_reduce_motion') === '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Verifica conexão Firebase e observa Auth
   useEffect(() => {
@@ -303,6 +397,7 @@ function MainStudio() {
     if (!user) return;
     await saveUniverse(user.uid, u, isNew);
     await refreshAccountData(user.uid, u.id);
+    notify('success', isNew ? `Universo "${u.name}" criado.` : `Universo "${u.name}" atualizado.`);
   };
 
   const handleDeleteUniverse = async (universeId: string) => {
@@ -313,6 +408,7 @@ function MainStudio() {
     if (activeUniverseId === universeId) {
       setActiveUniverseId(remaining[0]?.id || '');
     }
+    notify('info', 'Universo excluído com sucesso.');
   };
 
   const handleTransferEntity = async (
@@ -746,6 +842,7 @@ function MainStudio() {
     await createBackupSnapshot(user.uid, activeUniverse.id, label, snapshotObj, count);
     const bkps = await listBackups(user.uid);
     setBackups(bkps);
+    notify('success', `Backup "${label}" salvo na nuvem.`);
   };
 
   const handleRestoreBackup = async (snapshotJson: string) => {
@@ -754,6 +851,38 @@ function MainStudio() {
     const newId = await importUniverseBundle(user.uid, bundle);
     await refreshAccountData(user.uid, newId);
     setActiveTab('universes');
+    notify('success', 'Backup restaurado como universo independente.');
+  };
+
+  const handleQuickCreateSelect = async (action: QuickCreateAction) => {
+    if (action === 'universe') {
+      setActiveTab('universes');
+      return;
+    }
+    if (action === 'conversation') {
+      await handleCreateConversation();
+      notify('success', 'Nova conversa iniciada.');
+      return;
+    }
+    if (action === 'character') {
+      setLibrarySubTab('characters');
+      setActiveTab('library');
+      return;
+    }
+    if (action === 'campaign') {
+      setLibrarySubTab('campaigns');
+      setActiveTab('library');
+      return;
+    }
+    if (action === 'document') {
+      setLibrarySubTab('documents');
+      setActiveTab('library');
+      return;
+    }
+    if (action === 'memory') {
+      setLibrarySubTab('memories');
+      setActiveTab('library');
+    }
   };
 
   // === Gate de Carregamento / Login ===
@@ -783,109 +912,374 @@ function MainStudio() {
     );
   }
 
-  const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'home', label: 'Início', icon: Home },
-    { id: 'universes', label: 'Universos', icon: Compass },
-    { id: 'chat', label: 'Conversas', icon: MessageSquare },
-    { id: 'library', label: 'Biblioteca', icon: BookOpen },
-    { id: 'settings', label: 'IA & Config', icon: Settings },
+  const isDarkTheme = (userProfile.globalTheme || 'obsidian-violet') === 'obsidian-violet';
+  const pendingMemories = workspace.memories.filter((m) => m.status === 'pending_approval');
+  const conflictMemories = workspace.memories.filter((m) => m.status === 'conflict');
+  const unreadNotifications = pendingMemories.length + conflictMemories.length;
+
+  const navItems: Array<{
+    id: NavId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    isActive: boolean;
+    onSelect: () => void;
+  }> = [
+    {
+      id: 'home',
+      label: 'Início',
+      icon: Home,
+      isActive: activeTab === 'home',
+      onSelect: () => setActiveTab('home'),
+    },
+    {
+      id: 'universes',
+      label: 'Universos',
+      icon: Compass,
+      isActive: activeTab === 'universes',
+      onSelect: () => setActiveTab('universes'),
+    },
+    {
+      id: 'chat',
+      label: 'Conversas',
+      icon: MessageSquare,
+      isActive: activeTab === 'chat',
+      onSelect: () => setActiveTab('chat'),
+    },
+    {
+      id: 'library',
+      label: 'Biblioteca',
+      icon: BookOpen,
+      isActive:
+        activeTab === 'library' &&
+        librarySubTab !== 'characters' &&
+        librarySubTab !== 'campaigns',
+      onSelect: () => {
+        setLibrarySubTab('lore');
+        setActiveTab('library');
+      },
+    },
+    {
+      id: 'characters',
+      label: 'Personagens',
+      icon: Users,
+      isActive: activeTab === 'library' && librarySubTab === 'characters',
+      onSelect: () => {
+        setLibrarySubTab('characters');
+        setActiveTab('library');
+      },
+    },
+    {
+      id: 'campaigns',
+      label: 'Campanhas',
+      icon: Swords,
+      isActive: activeTab === 'library' && librarySubTab === 'campaigns',
+      onSelect: () => {
+        setLibrarySubTab('campaigns');
+        setActiveTab('library');
+      },
+    },
+    {
+      id: 'settings',
+      label: 'Configurações',
+      icon: Settings,
+      isActive: activeTab === 'settings',
+      onSelect: () => {
+        setSettingsSubTab('ai');
+        setActiveTab('settings');
+      },
+    },
   ];
+
+  const handleToggleGlobalTheme = async () => {
+    const nextTheme = isDarkTheme ? 'light-grimoire' : 'obsidian-violet';
+    await handleUpdateUserProfile({ globalTheme: nextTheme });
+    notify('info', nextTheme === 'obsidian-violet' ? 'Tema Obsidiana & Violeta ativado.' : 'Tema Grimório Claro ativado.');
+  };
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] bg-vesper-aura text-[var(--text-primary)] flex flex-col lg:flex-row">
-      {/* Sidebar fixa para Desktop (256px) */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] z-30">
-        <div className="p-5 border-b border-[var(--border-subtle)] space-y-1">
-          <div className="flex items-center gap-2.5">
-            <VesperMark className="w-6 h-6 shrink-0" />
-            <span className="text-base font-bold font-display text-[var(--text-primary)] truncate">
-              {userProfile.platformName}
-            </span>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] truncate">{userProfile.displayName}</p>
-        </div>
-
-        <div className="p-4 border-b border-[var(--border-subtle)] space-y-1.5">
-          <label className="text-[11px] font-medium text-[var(--text-secondary)] block">
-            Universo Ativo (Isolado)
-          </label>
-          <select
-            aria-label="Selecionar universo ativo"
-            value={activeUniverseId}
-            onChange={(e) => setActiveUniverseId(e.target.value)}
-            className="w-full min-h-[40px] px-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium"
+      {/* Sidebar expansível e recolhível para Desktop */}
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] z-30 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-64'
+        }`}
+      >
+        <div
+          className={`p-4 border-b border-[var(--border-subtle)] flex items-center ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <VesperMark className="w-6 h-6 shrink-0" />
+                <span className="text-base font-bold font-display text-[var(--text-primary)] truncate">
+                  {userProfile.platformName}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] truncate">{userProfile.displayName}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            title={sidebarCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            aria-label={sidebarCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
           >
-            {universes.length === 0 ? (
-              <option value="">Nenhum universo</option>
-            ) : (
-              universes.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))
-            )}
-          </select>
+            {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        {!sidebarCollapsed && (
+          <div className="p-4 border-b border-[var(--border-subtle)] space-y-1.5">
+            <label className="text-[11px] font-medium text-[var(--text-secondary)] block">
+              Universo Ativo (Isolado)
+            </label>
+            <select
+              aria-label="Selecionar universo ativo"
+              value={activeUniverseId}
+              onChange={(e) => setActiveUniverseId(e.target.value)}
+              className="w-full min-h-[40px] px-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-primary)]"
+            >
+              {universes.length === 0 ? (
+                <option value="">Nenhum universo</option>
+              ) : (
+                universes.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
+
+        <nav className="p-2.5 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  if (item.id === 'settings') setSettingsSubTab('ai');
-                  setActiveTab(item.id);
-                }}
-                className={`w-full min-h-[44px] px-3.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-violet-600 text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-alt)] hover:text-[var(--text-primary)]'
+                title={item.label}
+                aria-label={item.label}
+                onClick={item.onSelect}
+                className={`w-full min-h-[42px] ${
+                  sidebarCollapsed ? 'px-0 justify-center' : 'px-3.5 justify-start gap-3'
+                } rounded-xl text-sm font-medium flex items-center transition-all cursor-pointer whitespace-nowrap border ${
+                  item.isActive
+                    ? 'glass-nav-active'
+                    : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-surface-alt)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
-          {loadingWorkspace ? 'Sincronizando universo...' : `${workspace.characters.length} personagens · ${workspace.memories.length} memórias`}
+        {/* Conversas Recentes diretamente na barra lateral (inspirado na referência) */}
+        {!sidebarCollapsed && (
+          <div className="flex-1 min-h-0 flex flex-col px-3 pt-2 pb-2 border-t border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between px-1 mb-1.5">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                Conversas Recentes
+              </span>
+              <button
+                type="button"
+                title="Nova conversa"
+                aria-label="Nova conversa"
+                onClick={() => handleCreateConversation()}
+                className="min-h-[26px] min-w-[26px] rounded-lg hover:bg-[var(--bg-surface-alt)] text-[var(--accent-lavender)] flex items-center justify-center cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-0.5 pr-0.5">
+              {workspace.conversations.length === 0 ? (
+                <p className="px-1.5 py-2 text-[11px] text-[var(--text-secondary)]">
+                  Nenhuma conversa ainda.
+                </p>
+              ) : (
+                workspace.conversations.slice(0, 6).map((conv) => {
+                  const isCurrent = activeTab === 'chat' && activeConversationId === conv.id;
+                  return (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveConversationId(conv.id);
+                        setActiveTab('chat');
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-lavender)]'
+                          : 'hover:bg-[var(--bg-surface-alt)] text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <p className="text-xs font-medium truncate">{conv.title}</p>
+                      <p className="text-[10px] text-[var(--text-secondary)] truncate mt-0.5">
+                        {conv.narrativeMode.replace('_', ' ')}
+                      </p>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              className="mt-2 min-h-[36px] px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]/70 hover:border-violet-500/45 text-xs font-medium text-[var(--text-primary)] flex items-center justify-between cursor-pointer transition-colors"
+            >
+              <span>Ver todas</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-lavender)]" />
+            </button>
+          </div>
+        )}
+
+        <div className={`p-3 border-t border-[var(--border-subtle)] ${sidebarCollapsed ? 'mt-auto flex justify-center' : ''}`}>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              title="Criação Rápida (+)"
+              aria-label="Criação Rápida"
+              onClick={() => setQuickCreateOpen(true)}
+              className="min-h-[40px] min-w-[40px] rounded-xl bg-[#8B3DFF] text-white flex items-center justify-center cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          ) : (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setQuickCreateOpen(true)}
+                className="w-full min-h-[38px] px-3 rounded-xl border border-violet-500/35 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-xs font-semibold text-[var(--accent-lavender)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Criação Rápida</span>
+              </button>
+              <p className="text-[11px] text-[var(--text-secondary)] text-center">
+                {loadingWorkspace
+                  ? 'Sincronizando...'
+                  : `${workspace.characters.length} personagens · ${workspace.memories.length} memórias`}
+              </p>
+            </div>
+          )}
         </div>
       </aside>
 
       {/* Conteúdo Principal */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen pb-20 lg:pb-0">
+      <div
+        className={`flex-1 flex flex-col min-h-[100dvh] transition-[padding] duration-200 ${
+          activeTab === 'chat' ? 'pb-0' : 'pb-[calc(86px+env(safe-area-inset-bottom))] lg:pb-0'
+        } ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-64'}`}
+      >
         {/* Top Bar compacta (Mobile + Desktop) */}
-        <header className="sticky top-0 z-20 h-14 px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 backdrop-blur-md flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 pt-safe min-h-[56px] px-3 sm:px-5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 lg:hidden min-w-0">
             <VesperMark className="w-5 h-5 shrink-0" />
-            <span className="text-sm font-bold font-display truncate">{userProfile.platformName}</span>
+            <span className="text-[13px] sm:text-sm font-bold font-display whitespace-nowrap truncate">
+              {userProfile.platformName}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 min-w-0 flex-1 lg:flex-initial justify-end lg:justify-start">
-            <span className="hidden lg:inline text-xs text-[var(--text-secondary)]">
-              Espaço ativo:
+          {/* Barra de busca frosted no desktop (estilo referência) */}
+          <button
+            type="button"
+            onClick={() => setGlobalSearchOpen(true)}
+            className="hidden lg:flex items-center justify-between gap-3 w-full max-w-sm min-h-[38px] px-3.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]/70 hover:border-violet-500/45 text-xs text-[var(--text-secondary)] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-[var(--accent-lavender)] shrink-0" />
+              <span className="truncate">
+                {activeUniverse ? `Pesquisar em ${activeUniverse.name}...` : 'Pesquisar universos...'}
+              </span>
             </span>
-            <span className="hidden sm:inline text-xs lg:text-sm font-semibold text-[var(--accent-lavender)] truncate">
-              {activeUniverse ? activeUniverse.name : 'Sem universo selecionado'}
-            </span>
+            <kbd className="text-[10px] font-mono-tabular opacity-75 shrink-0">Ctrl K</kbd>
+          </button>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Utilidades visíveis em tablet/desktop (acessíveis no menu Mais no mobile 360px) */}
+            <button
+              type="button"
+              onClick={() => setGlobalSearchOpen(true)}
+              title="Pesquisa Global (Ctrl+K)"
+              aria-label="Pesquisa Global"
+              className="hidden sm:inline-flex lg:hidden min-h-[36px] min-w-[36px] px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-violet-500/40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => (activeUniverse ? handleCreateConversation() : setQuickCreateOpen(true))}
+              title="Nova Conversa"
+              aria-label="Nova Conversa"
+              className="hidden sm:inline-flex min-h-[36px] min-w-[36px] px-3 rounded-full bg-[#8B3DFF] hover:bg-[#7A2CF0] text-white text-xs font-medium items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-md shadow-violet-950/30"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Nova Conversa</span>
+            </button>
+
+            <PWAInstallButton
+              variant="compact"
+              onInstalled={() => notify('success', 'Nyxis Chronicles instalado com sucesso!')}
+            />
+
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen(true)}
+              title="Notificações e pendências"
+              aria-label="Notificações"
+              className="hidden sm:inline-flex relative min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-violet-500/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {unreadNotifications > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleGlobalTheme}
+              title={isDarkTheme ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
+              aria-label="Alternar tema claro e escuro"
+              className="hidden sm:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-violet-500/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              title="Central de Ajuda"
+              aria-label="Central de Ajuda"
+              className="hidden md:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-alt)] hover:border-violet-500/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+
             <button
               type="button"
               onClick={openUserProfile}
               title="Abrir configurações do perfil do usuário"
-              className="min-h-[36px] px-2.5 py-1 rounded-lg border border-violet-500/35 bg-violet-500/10 hover:bg-violet-600 hover:text-white text-xs font-medium text-violet-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg border border-violet-500/35 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-[11px] sm:text-xs font-medium text-[var(--accent-lavender)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
-              <UserCog className="w-3.5 h-3.5" />
+              <UserCog className="w-3.5 h-3.5 shrink-0" />
               <span>Perfil do Usuário</span>
             </button>
           </div>
 
           {connectionWarning && (
-            <span className="text-xs text-amber-400 truncate">{connectionWarning}</span>
+            <span className="hidden xl:inline text-xs text-amber-500 dark:text-amber-400 truncate max-w-[200px]">
+              {connectionWarning}
+            </span>
           )}
         </header>
 
@@ -996,6 +1390,8 @@ function MainStudio() {
               onSaveEvent={handleSaveEvent}
               onSaveThemePreset={handleSaveThemePreset}
               onRecordAudit={handleRecordAudit}
+              onNotify={notify}
+              globalTheme={isDarkTheme ? 'obsidian-violet' : 'light-grimoire'}
               initialDraftPrompt={pendingScenePrompt}
               onClearInitialDraftPrompt={() => setPendingScenePrompt('')}
             />
@@ -1033,6 +1429,7 @@ function MainStudio() {
               events={workspace.events}
               timelines={workspace.timelines}
               onOpenPlayerProfiles={openPlayerProfiles}
+              onOpenCampaignBook={(campId) => setBookModal({ open: true, campaignId: campId })}
               onSaveCharacter={handleSaveCharacter}
               onDeleteCharacter={handleDeleteCharacter}
               onSaveRelationship={handleSaveRelationship}
@@ -1101,6 +1498,7 @@ function MainStudio() {
               onSaveSettings={handleSaveUniverseSettings}
               onSaveAIProfile={handleSaveAIProfile}
               onOpenPlayerProfiles={() => openPlayerProfiles()}
+              onOpenCampaignBook={(campId) => setBookModal({ open: true, campaignId: campId })}
               onUpdateUserProfile={handleUpdateUserProfile}
               onCreateBackup={handleCreateBackup}
               onRestoreBackup={handleRestoreBackup}
@@ -1133,50 +1531,177 @@ function MainStudio() {
         />
       )}
 
-      {/* Bottom Navigation Bar estilo dock flutuante Vésper no Mobile */}
-      <nav className="lg:hidden fixed bottom-2 inset-x-3 z-30 h-14 pb-[env(safe-area-inset-bottom)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl shadow-black/40 grid grid-cols-5 items-center px-1">
-        {(['home', 'universes', 'chat', 'library', 'settings'] as AppTab[]).map((tabId) => {
-          const item = navItems.find((n) => n.id === tabId)!;
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          if (tabId === 'chat') {
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={item.label}
-                onClick={() => setActiveTab('chat')}
-                className="flex items-center justify-center cursor-pointer"
-              >
-                <span
-                  className={`w-11 h-11 rounded-full flex items-center justify-center transition-transform shadow-lg ${
-                    active
-                      ? 'bg-[#8B3DFF] ring-4 ring-[#8B3DFF]/25 scale-105'
-                      : 'bg-[#8B3DFF]/90 ring-4 ring-[#8B3DFF]/15'
-                  }`}
-                >
-                  <VesperMark variant="white" className="w-5 h-5" />
-                </span>
-              </button>
-            );
+      {/* Overlays Globais */}
+      <QuickCreateModal
+        open={quickCreateOpen}
+        hasActiveUniverse={Boolean(activeUniverse)}
+        onClose={() => setQuickCreateOpen(false)}
+        onSelect={handleQuickCreateSelect}
+      />
+
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        activeUniverse={activeUniverse}
+        universes={universes}
+        characters={workspace.characters}
+        campaigns={workspace.campaigns}
+        conversations={workspace.conversations}
+        messages={messages}
+        loreEntries={workspace.loreEntries}
+        documents={workspace.documents}
+        memories={workspace.memories}
+        locations={workspace.locations}
+        organizations={workspace.organizations}
+        events={workspace.events}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectUniverse={(id) => setActiveUniverseId(id)}
+        onNavigate={(target, subTab, convId) => {
+          if (target === 'chat') {
+            if (convId) setActiveConversationId(convId);
+            setActiveTab('chat');
+          } else if (target === 'universes') {
+            setActiveTab('universes');
+          } else {
+            if (subTab) setLibrarySubTab(subTab as LibrarySubTab);
+            setActiveTab('library');
           }
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (item.id === 'settings') setSettingsSubTab('ai');
-                setActiveTab(item.id);
-              }}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
-                active ? 'text-[var(--accent-lavender)]' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span className="truncate max-w-[64px] whitespace-nowrap">{item.label}</span>
-            </button>
-          );
-        })}
+        }}
+      />
+
+      <NotificationsModal
+        open={notificationsOpen}
+        pendingMemories={pendingMemories}
+        conflictMemories={conflictMemories}
+        recentToasts={toastHistory}
+        onClose={() => setNotificationsOpen(false)}
+        onOpenMemories={() => {
+          setLibrarySubTab('memories');
+          setActiveTab('library');
+        }}
+        onClearToasts={() => setToastHistory([])}
+      />
+
+      <HelpCenterModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <MobileMoreSheet
+        open={mobileMoreOpen}
+        isDark={isDarkTheme}
+        unreadCount={unreadNotifications}
+        universes={universes}
+        activeUniverseId={activeUniverseId}
+        onSelectUniverse={(id) => setActiveUniverseId(id)}
+        onClose={() => setMobileMoreOpen(false)}
+        onNavigateCharacters={() => {
+          setLibrarySubTab('characters');
+          setActiveTab('library');
+        }}
+        onNavigateCampaigns={() => {
+          setLibrarySubTab('campaigns');
+          setActiveTab('library');
+        }}
+        onNavigateSettings={() => {
+          setSettingsSubTab('ai');
+          setActiveTab('settings');
+        }}
+        onOpenSearch={() => setGlobalSearchOpen(true)}
+        onOpenQuickCreate={() => setQuickCreateOpen(true)}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        onToggleTheme={handleToggleGlobalTheme}
+        onOpenHelp={() => setHelpOpen(true)}
+      />
+
+      <OfflineIndicator />
+
+      {bookModal.open && activeUniverse && (
+        <CampaignBookModal
+          open={bookModal.open}
+          universe={activeUniverse}
+          campaigns={workspace.campaigns}
+          initialCampaignId={bookModal.campaignId}
+          playerProfiles={playerProfiles}
+          characters={workspace.characters}
+          locations={workspace.locations}
+          organizations={workspace.organizations}
+          loreEntries={workspace.loreEntries}
+          events={workspace.events}
+          memories={workspace.memories}
+          conversations={workspace.conversations}
+          onClose={() => setBookModal({ open: false })}
+          onExported={(msg) => notify('success', msg)}
+        />
+      )}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Bottom Navigation Bar estilo dock flutuante no Mobile */}
+      <nav className="lg:hidden fixed bottom-2 inset-x-2 z-30 min-h-[60px] py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-xl shadow-black/40 grid grid-cols-[1fr_1fr_56px_1fr_1fr] items-center px-1">
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className={`min-h-[44px] w-full min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[10px] leading-none font-medium cursor-pointer transition-colors ${
+            activeTab === 'home' ? 'text-[var(--accent-lavender)]' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          <Home className="w-4 h-4 shrink-0" />
+          <span className="whitespace-nowrap">Início</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('universes')}
+          className={`min-h-[44px] w-full min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[10px] leading-none font-medium cursor-pointer transition-colors ${
+            activeTab === 'universes' ? 'text-[var(--accent-lavender)]' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          <Compass className="w-4 h-4 shrink-0" />
+          <span className="whitespace-nowrap">Mundos</span>
+        </button>
+
+        <button
+          type="button"
+          aria-label="Conversas"
+          onClick={() => setActiveTab('chat')}
+          className="flex items-center justify-center cursor-pointer"
+        >
+          <span
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-transform shadow-lg ${
+              activeTab === 'chat'
+                ? 'bg-[#8B3DFF] ring-4 ring-[#8B3DFF]/25 scale-105'
+                : 'bg-[#8B3DFF]/90 ring-4 ring-[#8B3DFF]/15'
+            }`}
+          >
+            <VesperMark variant="white" className="w-5 h-5" />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('library')}
+          className={`min-h-[44px] w-full min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[10px] leading-none font-medium cursor-pointer transition-colors ${
+            activeTab === 'library' ? 'text-[var(--accent-lavender)]' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          <BookOpen className="w-4 h-4 shrink-0" />
+          <span className="whitespace-nowrap">Acervo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen(true)}
+          className={`min-h-[44px] w-full min-w-0 px-0.5 relative flex flex-col items-center justify-center gap-1 text-[10px] leading-none font-medium cursor-pointer transition-colors ${
+            activeTab === 'settings' || mobileMoreOpen
+              ? 'text-[var(--accent-lavender)]'
+              : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          <span className="relative">
+            <Menu className="w-4 h-4 shrink-0" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[var(--bg-surface)]" />
+            )}
+          </span>
+          <span className="whitespace-nowrap">Mais</span>
+        </button>
       </nav>
     </div>
   );

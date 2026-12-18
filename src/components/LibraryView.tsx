@@ -80,6 +80,7 @@ interface LibraryViewProps {
   events: CampaignEvent[];
   timelines: Timeline[];
   onOpenPlayerProfiles: (campaign?: Campaign) => void;
+  onOpenCampaignBook?: (campaignId?: string) => void;
   onSaveCharacter: (char: Character, isNew: boolean) => Promise<void>;
   onDeleteCharacter: (charId: string) => Promise<void>;
   onSaveRelationship: (rel: CharacterRelationship, isNew: boolean) => Promise<void>;
@@ -171,6 +172,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   events,
   timelines,
   onOpenPlayerProfiles,
+  onOpenCampaignBook,
   onSaveCharacter,
   onDeleteCharacter,
   onSaveRelationship,
@@ -365,16 +367,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
         <div>
-          <p className="text-xs text-violet-400 font-medium">Universo Ativo: {universe.name}</p>
-          <h1 className="text-2xl font-bold font-display">Biblioteca & Crônicas</h1>
+          <p className="text-xs text-violet-400 font-medium truncate">Universo Ativo: {universe.name}</p>
+          <h1 className="text-xl sm:text-2xl font-bold font-display">Biblioteca & Crônicas</h1>
         </div>
       </div>
 
       {/* Navegação por Sub-abas da Biblioteca */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 border-b border-[var(--border-subtle)]">
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1.5 -mx-1 px-1 border-b border-[var(--border-subtle)]">
         {[
           { id: 'characters', label: `Personagens (${characters.length})`, icon: Users },
           { id: 'lore', label: `Enciclopédia (${loreEntries.length})`, icon: BookOpen },
@@ -389,13 +391,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id as LibrarySubTab)}
-              className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 subTab === tab.id
                   ? 'bg-violet-600 text-white'
                   : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{tab.label}</span>
             </button>
           );
@@ -1236,10 +1238,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {onOpenCampaignBook && campaigns.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCampaignBook(activeCampaign?.id)}
+                  className="min-h-[42px] px-3.5 rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-[var(--accent-lavender)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Livro PDF</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenPlayerProfiles(activeCampaign || undefined)}
-                className="min-h-[42px] px-3.5 rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-600 hover:text-white text-violet-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[42px] px-3.5 rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-violet-600 hover:text-white text-[var(--accent-lavender)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Users className="w-4 h-4" />
                 <span>Perfis do Jogador ({playerProfiles.length})</span>
@@ -1368,7 +1380,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           e.stopPropagation();
                           onOpenPlayerProfiles(camp);
                         }}
-                        className="min-h-[34px] px-3 py-1 rounded-lg border border-violet-500/35 bg-violet-500/15 hover:bg-violet-600 hover:text-white text-xs font-medium text-violet-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="min-h-[34px] px-3 py-1 rounded-lg border border-violet-500/35 bg-[var(--accent-soft)] hover:bg-violet-600 hover:text-white text-xs font-medium text-[var(--accent-lavender)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Users className="w-3.5 h-3.5" />
                         <span>
@@ -1390,10 +1402,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <p className="text-xs text-[var(--text-secondary)]">{activeCampaign.description}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {onOpenCampaignBook && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCampaignBook(activeCampaign.id)}
+                      className="min-h-[38px] px-3 rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-[var(--accent-lavender)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Livro PDF</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onOpenPlayerProfiles(activeCampaign)}
-                    className="min-h-[38px] px-3 rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-600 hover:text-white text-violet-200 text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[38px] px-3 rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-violet-600 hover:text-white text-[var(--accent-lavender)] text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <Users className="w-3.5 h-3.5" />
                     <span>

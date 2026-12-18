@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="22%" r="75%">
+      <stop offset="0%" stop-color="#4C1D95" />
+      <stop offset="48%" stop-color="#1A1136" />
+      <stop offset="100%" stop-color="#0A0712" />
+    </radialGradient>
+    <linearGradient id="markGrad" x1="120" y1="80" x2="390" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5D4FF" />
+      <stop offset="50%" stop-color="#B48CFF" />
+      <stop offset="100%" stop-color="#8B3DFF" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+  <rect x="8" y="8" width="496" height="496" rx="104" stroke="#B48CFF" stroke-opacity="0.28" stroke-width="6" />
+  <g transform="translate(86, 86) scale(7.0833333)">
+    <path d="M24 4C15.163 4 8 11.163 8 20C8 29.8 19.6 40.7 23.15 43.75C23.64 44.17 24.36 44.17 24.85 43.75C28.4 40.7 40 29.8 40 20C40 11.163 32.837 4 24 4ZM24 30.5C18.201 30.5 13.5 25.799 13.5 20C13.5 15.86 15.9 12.28 19.38 10.58C17.28 12.42 16.05 15.15 16.32 18.22C16.82 23.85 21.74 28.12 27.38 27.95C30.28 27.86 32.83 26.6 34.58 24.66C32.87 28.12 28.76 30.5 24 30.5Z" fill="url(#markGrad)" />
+    <path d="M25.2 10.5L26.75 15.25L31.5 16.8L26.75 18.35L25.2 23.1L23.65 18.35L18.9 16.8L23.65 15.25L25.2 10.5Z" fill="#F5EEFF" />
+  </g>
+</svg>

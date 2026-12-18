@@ -61,11 +61,14 @@ export async function generateChatReply(params: {
   systemInstruction: string;
   history: ChatTurnInput[];
   userMessage: string;
+  signal?: AbortSignal;
 }): Promise<ChatResponse> {
+  const { signal, ...body } = params;
   const res = await fetch('/api/gemini/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    body: JSON.stringify(body),
+    signal,
   });
   if (!res.ok) return parseError(res);
   return res.json();
@@ -85,12 +88,14 @@ export async function streamChatReply(
   callbacks: {
     onDelta: (chunk: string) => void;
     onThought?: (chunk: string) => void;
-  }
+  },
+  signal?: AbortSignal
 ): Promise<ChatResponse> {
   const res = await fetch('/api/gemini/chat-stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
+    signal,
   });
   if (!res.ok) return parseError(res);
   if (!res.body) throw new Error('Stream indisponível no navegador.');

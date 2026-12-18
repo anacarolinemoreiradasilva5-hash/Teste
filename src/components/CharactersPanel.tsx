@@ -33,6 +33,7 @@ import {
   ASSET_REN_AVATAR,
 } from '../lib/seedStarterUniverse';
 import { AIAssistBar } from './AIAssistBar';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface CharactersPanelProps {
   uid: string;
@@ -142,6 +143,7 @@ export const CharactersPanel: React.FC<CharactersPanelProps> = ({
   const [aiCharAssisting, setAiCharAssisting] = useState(false);
   const [aiCharError, setAiCharError] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [confirmDeleteChar, setConfirmDeleteChar] = useState<Character | null>(null);
 
   const filteredChars = useMemo(() => {
     return characters.filter((c) => {
@@ -492,11 +494,7 @@ export const CharactersPanel: React.FC<CharactersPanelProps> = ({
                   <button
                     type="button"
                     aria-label="Excluir personagem"
-                    onClick={() => {
-                      if (window.confirm(`Excluir o personagem "${activeChar.name}"?`)) {
-                        onDeleteCharacter(activeChar.id);
-                      }
-                    }}
+                    onClick={() => setConfirmDeleteChar(activeChar)}
                     className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -1463,6 +1461,20 @@ export const CharactersPanel: React.FC<CharactersPanelProps> = ({
           </form>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteChar)}
+        title={`Excluir "${confirmDeleteChar?.name || ''}"?`}
+        description="Esta ação remove o personagem selecionado deste universo."
+        confirmLabel="Excluir personagem"
+        danger
+        onCancel={() => setConfirmDeleteChar(null)}
+        onConfirm={async () => {
+          if (confirmDeleteChar) {
+            await onDeleteCharacter(confirmDeleteChar.id);
+          }
+          setConfirmDeleteChar(null);
+        }}
+      />
     </div>
   );
 };

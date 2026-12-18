@@ -3,6 +3,7 @@ import {
   Activity,
   Archive,
   Bookmark,
+  BookOpen,
   Brain,
   Check,
   Database,
@@ -55,6 +56,7 @@ import { ContinuityAuditResult, runContinuityAudit } from '../lib/geminiClient';
 import { buildHierarchicalSystemInstruction } from '../lib/contextBuilder';
 import { makeId } from '../lib/firestoreService';
 import { exportContent, ExportFormat } from '../lib/exportImport';
+import { PWAInstallButton } from './PWAWidgets';
 
 interface AISettingsAndToolsViewProps {
   uid: string;
@@ -82,6 +84,7 @@ interface AISettingsAndToolsViewProps {
   onSaveSettings: (payload: UniverseSettingsPayload) => Promise<void>;
   onSaveAIProfile: (profile: SavedAIProfile) => Promise<void>;
   onOpenPlayerProfiles?: () => void;
+  onOpenCampaignBook?: (campaignId?: string) => void;
   onUpdateUserProfile: (
     patch: Partial<Pick<UserProfile, 'displayName' | 'platformName' | 'globalTheme' | 'defaultModel'>>
   ) => Promise<void>;
@@ -162,6 +165,7 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
   onSaveSettings,
   onSaveAIProfile,
   onOpenPlayerProfiles,
+  onOpenCampaignBook,
   onUpdateUserProfile,
   onCreateBackup,
   onRestoreBackup,
@@ -176,6 +180,33 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [testingProviders, setTestingProviders] = useState(false);
+  const [providerStatus, setProviderStatus] = useState<Record<string, boolean> | null>(null);
+
+  const handleTestProviders = async () => {
+    setTestingProviders(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch('/api/health');
+      if (!res.ok) throw new Error(`Falha ao consultar servidor (HTTP ${res.status})`);
+      const data = await res.json();
+      if (data?.providers && typeof data.providers === 'object') {
+        setProviderStatus(data.providers as Record<string, boolean>);
+      }
+      const activeList = Object.entries(data?.providers || {})
+        .filter(([, ok]) => Boolean(ok))
+        .map(([name]) => name);
+      setStatusMsg(
+        activeList.length > 0
+          ? `Conexão verificada. Provedores ativos no servidor: ${activeList.join(', ')}.`
+          : 'Servidor respondeu, mas nenhuma chave de API foi detectada.'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTestingProviders(false);
+    }
+  };
 
   // Auditoria
   const [auditing, setAuditing] = useState(false);
@@ -195,6 +226,54 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
   // Configurações gerais & perfil do jogador
   const [platformNameDraft, setPlatformNameDraft] = useState(userProfile.platformName);
   const [displayNameDraft, setDisplayNameDraft] = useState(userProfile.displayName);
+
+  // Preferências visuais locais (densidade, fonte e animações)
+  const [uiDensity, setUiDensity] = useState<'compact' | 'normal' | 'spacious'>(() => {
+    try {
+      const v = localStorage.getItem('nyxis_ui_density');
+      return v === 'compact' || v === 'spacious' ? v : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+  const [uiFontScale, setUiFontScale] = useState<'normal' | 'large'>(() => {
+    try {
+      return localStorage.getItem('nyxis_ui_font_scale') === 'large' ? 'large' : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+  const [uiSerif, setUiSerif] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nyxis_ui_serif') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [reduceMotion, setReduceMotion] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nyxis_reduce_motion') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  React.useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('ui-density-compact', uiDensity === 'compact');
+    root.classList.toggle('ui-density-spacious', uiDensity === 'spacious');
+    root.classList.toggle('ui-font-large', uiFontScale === 'large');
+    root.classList.toggle('ui-font-serif', uiSerif);
+    root.classList.toggle('reduce-motion', reduceMotion);
+    try {
+      localStorage.setItem('nyxis_ui_density', uiDensity);
+      localStorage.setItem('nyxis_ui_font_scale', uiFontScale);
+      localStorage.setItem('nyxis_ui_serif', uiSerif ? '1' : '0');
+      localStorage.setItem('nyxis_reduce_motion', reduceMotion ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [uiDensity, uiFontScale, uiSerif, reduceMotion]);
 
   React.useEffect(() => {
     setSubTab(initialSubTab);
@@ -599,18 +678,30 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
 
             {/* Seleção de Provedor de IA (Gemini API, Router, Groq, Outras) */}
             <div className="space-y-3 pt-1">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                  Provedor de API Narrativa
-                </p>
-                <span className="text-[11px] text-[var(--text-secondary)]">
-                  Credenciais são lidas no servidor via Settings &gt; Secrets
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+                    Provedor de API Narrativa
+                  </p>
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    Credenciais são lidas no servidor via Settings &gt; Secrets
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={testingProviders}
+                  onClick={handleTestProviders}
+                  className="self-start sm:self-auto min-h-[36px] px-3 rounded-xl border border-violet-500/40 bg-[var(--accent-soft)] hover:bg-[#8B3DFF] hover:text-white text-xs font-medium text-[var(--accent-lavender)] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>{testingProviders ? 'Testando...' : 'Testar conexão'}</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {AI_PROVIDER_CATALOG.map((p) => {
                   const selected = (draft.aiProvider || 'gemini') === p.id;
+                  const configured = providerStatus ? Boolean(providerStatus[p.id]) : null;
                   return (
                     <button
                       key={p.id}
@@ -622,7 +713,20 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
                           : 'border-[var(--border-subtle)] bg-[var(--bg-surface-alt)]'
                       }`}
                     >
-                      <p className="text-xs font-bold">{p.label}</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold truncate">{p.label}</p>
+                        {configured !== null && (
+                          <span
+                            className={`text-[10px] font-medium shrink-0 ${
+                              configured
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {configured ? 'Ativo' : 'Sem chave'}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-violet-400 font-mono-tabular">{p.secretEnvName}</p>
                       <p className="text-[11px] text-[var(--text-secondary)]">{p.description}</p>
                     </button>
@@ -1141,6 +1245,29 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
               ))}
             </div>
           </section>
+
+          {onOpenCampaignBook && (
+            <section className="lg:col-span-2 p-5 rounded-2xl border border-violet-500/35 bg-[var(--accent-soft)]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold font-display flex items-center gap-2 text-[var(--text-primary)]">
+                  <BookOpen className="w-4 h-4 text-[var(--accent-lavender)]" />
+                  <span>Livro da Campanha (PDF Editorial)</span>
+                </h2>
+                <p className="text-[var(--text-secondary)] max-w-2xl">
+                  Monte um grimório ou livro diagramado com capa, sumário, sinopse, fichas de personagens, mundo, enciclopédia, cronologia, memórias canônicas e sessões.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!universe}
+                onClick={() => onOpenCampaignBook(campaigns[0]?.id)}
+                className="min-h-[42px] px-4 rounded-xl bg-[#8B3DFF] hover:bg-[#7A2CF0] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Abrir Painel do Livro</span>
+              </button>
+            </section>
+          )}
         </div>
       )}
 
@@ -1240,6 +1367,73 @@ export const AISettingsAndToolsView: React.FC<AISettingsAndToolsViewProps> = ({
                   <Sun className="w-4 h-4" /> Grimório Claro
                 </button>
               </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+              <p className="font-semibold">Espaçamento, Tipografia & Movimento</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'compact', label: 'Compacto' },
+                    { id: 'normal', label: 'Equilibrado' },
+                    { id: 'spacious', label: 'Amplo' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setUiDensity(opt.id)}
+                    className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                      uiDensity === opt.id
+                        ? 'border-violet-500 bg-violet-500/15 text-[var(--accent-lavender)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUiFontScale((prev) => (prev === 'large' ? 'normal' : 'large'))}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium cursor-pointer ${
+                    uiFontScale === 'large'
+                      ? 'border-violet-500 bg-violet-500/15 text-[var(--accent-lavender)]'
+                      : 'border-[var(--border-subtle)]'
+                  }`}
+                >
+                  Fonte maior: {uiFontScale === 'large' ? 'Ativada' : 'Padrão'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUiSerif((prev) => !prev)}
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs font-medium cursor-pointer ${
+                    uiSerif
+                      ? 'border-violet-500 bg-violet-500/15 text-[var(--accent-lavender)]'
+                      : 'border-[var(--border-subtle)]'
+                  }`}
+                >
+                  Leitura serifada: {uiSerif ? 'Sim' : 'Não'}
+                </button>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={reduceMotion}
+                  onChange={(e) => setReduceMotion(e.target.checked)}
+                  className="accent-violet-500"
+                />
+                <span>Reduzir animações da interface</span>
+              </label>
+            </div>
+
+            <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+              <p className="font-semibold">Aplicativo Mobile / Offline (PWA)</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Instale o Nyxis Chronicles na tela inicial para abrir em tela cheia com cache offline.
+              </p>
+              <PWAInstallButton variant="full" />
             </div>
 
             {onOpenPlayerProfiles && (

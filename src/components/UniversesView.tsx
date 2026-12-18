@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import {
+  Archive,
   ArrowLeftRight,
   Check,
   Compass,
+  Copy,
+  Download,
   FolderOpen,
   Grid,
   List,
@@ -25,6 +28,7 @@ import { assistCreateContent } from '../lib/geminiClient';
 import { ASSET_NOIR_COVER, ASSET_TAISO_COVER } from '../lib/seedStarterUniverse';
 import { AIAssistBar } from './AIAssistBar';
 import { UniverseArchitectBundle, UniverseArchitectModal } from './UniverseArchitectModal';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface UniversesViewProps {
   uid: string;
@@ -116,8 +120,60 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
   const [transferItemId, setTransferItemId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [confirmDeleteUniverse, setConfirmDeleteUniverse] = useState<Universe | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivedIds, setArchivedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('nyxis_archived_universes');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleArchive = (universeId: string) => {
+    setArchivedIds((prev) => {
+      const isArch = prev.includes(universeId);
+      const next = isArch ? prev.filter((id) => id !== universeId) : [...prev, universeId];
+      try {
+        localStorage.setItem('nyxis_archived_universes', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      setStatusMessage(isArch ? 'Universo restaurado dos arquivados.' : 'Universo arquivado na lista.');
+      return next;
+    });
+  };
+
+  const handleDuplicateUniverse = async (u: Universe) => {
+    const copy: Universe = {
+      ...u,
+      id: makeId('univ'),
+      name: `${u.name} (Cópia)`.slice(0, 120),
+    };
+    await onSaveUniverse(copy, true);
+    setStatusMessage(`Cópia "${copy.name}" criada com sucesso.`);
+  };
+
+  const handleExportUniverseJson = (u: Universe) => {
+    const payload =
+      activeUniverse?.id === u.id
+        ? { universe: u, characters, loreEntries, documents, memories }
+        : { universe: u };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${u.name.toLowerCase().replace(/[^a-z0-9]+/gi, '_')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusMessage(`Universo "${u.name}" exportado em JSON.`);
+  };
 
   const filtered = universes.filter((u) => {
+    const isArch = archivedIds.includes(u.id);
+    if (!showArchived && isArch) return false;
+    if (showArchived && !isArch) return false;
     const q = searchQuery.toLowerCase();
     return (
       u.name.toLowerCase().includes(q) ||
@@ -164,18 +220,18 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
           : memories;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold font-display">Biblioteca de Universos</h1>
-          <p className="text-sm text-[var(--text-secondary)]">
+          <h1 className="text-xl sm:text-2xl font-bold font-display">Biblioteca de Universos</h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
             Cada universo é um espaço independente com memória, personagens, regras e enciclopédia isolados.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-violet-500/40 text-xs font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap">
-            <Upload className="w-4 h-4 text-violet-400" />
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible">
+          <label className="min-h-[42px] px-3 sm:px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-violet-500/40 text-xs font-medium inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0">
+            <Upload className="w-4 h-4 text-violet-400 shrink-0" />
             <span>Importar JSON</span>
             <input
               type="file"
@@ -191,9 +247,9 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
           <button
             type="button"
             onClick={() => setAiWizardOpen(true)}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-500/15 hover:bg-violet-600 hover:text-white text-violet-200 text-sm font-medium inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
+            className="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl border border-violet-500/40 bg-violet-500/15 hover:bg-violet-600 hover:text-white text-violet-200 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-4 h-4 shrink-0" />
             <span>Criar com IA</span>
           </button>
           <button
@@ -220,9 +276,9 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
         </div>
       )}
 
-      {/* Barra de Busca e Layout */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
+      {/* Barra de Busca, Arquivados e Layout */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -232,6 +288,18 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
             className="w-full min-h-[44px] pl-10 pr-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm focus:outline-none focus:border-violet-500"
           />
         </div>
+        <button
+          type="button"
+          onClick={() => setShowArchived((prev) => !prev)}
+          className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            showArchived
+              ? 'border-violet-500 bg-violet-500/15 text-violet-600 dark:text-violet-300'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+          }`}
+        >
+          <Archive className="w-3.5 h-3.5" />
+          <span>{showArchived ? `Arquivados (${archivedIds.length})` : `Ver arquivados (${archivedIds.length})`}</span>
+        </button>
         <div className="flex items-center p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <button
             type="button"
@@ -397,29 +465,54 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
                     >
                       {isActive ? 'Selecionado' : 'Entrar no Universo'}
                     </button>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
                       <button
                         type="button"
+                        title="Duplicar universo"
+                        aria-label="Duplicar universo"
+                        onClick={() => handleDuplicateUniverse(u)}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Exportar universo JSON"
+                        aria-label="Exportar universo"
+                        onClick={() => handleExportUniverseJson(u)}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title={archivedIds.includes(u.id) ? 'Restaurar universo' : 'Arquivar universo'}
+                        aria-label={archivedIds.includes(u.id) ? 'Restaurar universo' : 'Arquivar universo'}
+                        onClick={() => toggleArchive(u.id)}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Editar universo"
                         aria-label="Editar universo"
                         onClick={() => {
                           setIsNew(false);
                           setEditingUniverse(u);
                         }}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-[var(--bg-surface-alt)] text-[var(--text-secondary)] cursor-pointer"
                       >
-                        <Edit3 className="w-4 h-4" />
+                        <Edit3 className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
+                        title="Excluir universo"
                         aria-label="Excluir universo"
-                        onClick={() => {
-                          if (window.confirm(`Deseja realmente excluir "${u.name}"?`)) {
-                            onDeleteUniverse(u.id);
-                          }
-                        }}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-rose-500/15 text-rose-400 cursor-pointer"
+                        onClick={() => setConfirmDeleteUniverse(u)}
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-rose-500/15 text-rose-500 dark:text-rose-400 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -754,6 +847,20 @@ export const UniversesView: React.FC<UniversesViewProps> = ({
           setStatusMessage(`Universo "${bundle.universe.name}" criado com auxílio do Chat Arquiteto IA!`);
         }}
         onRecordAudit={onRecordAudit}
+      />
+      <ConfirmDialog
+        open={Boolean(confirmDeleteUniverse)}
+        title={`Excluir "${confirmDeleteUniverse?.name || ''}"?`}
+        description="Esta ação remove o universo selecionado da sua biblioteca. Considere exportar um JSON ou criar um backup antes de prosseguir."
+        confirmLabel="Excluir universo"
+        danger
+        onCancel={() => setConfirmDeleteUniverse(null)}
+        onConfirm={async () => {
+          if (confirmDeleteUniverse) {
+            await onDeleteUniverse(confirmDeleteUniverse.id);
+          }
+          setConfirmDeleteUniverse(null);
+        }}
       />
     </div>
   );
